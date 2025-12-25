@@ -1,0 +1,57 @@
+# =====================================================
+# ESA_CCI_UNIPV - Dataset Configuration
+# =====================================================
+
+# -------------------------------
+# Dataset root and region
+# -------------------------------
+dataset:
+  base_path: "/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS"
+  region: "Amazon"            # one of: Amazon, Africa, Siberia
+
+  # expected internal structure:
+  # <base_path>/<region>/
+  #   ├── s1/ 
+  #   └── ground_reference/
+
+# -------------------------------
+# Temporal settings
+# -------------------------------
+temporal:
+  t_len: 28                # number of temporal acquisitions per sample
+
+# -------------------------------
+# Spatial settings
+# -------------------------------
+spatial:
+  out_size: [512, 512]     # resize GT and S1 to this size
+  vh_only: true            # use only VH polarization
+  return_y_long: false     # GT as float (1,H,W) or long (H,W)
+
+# -------------------------------
+# Patching settings
+# -------------------------------
+patching:
+  enabled: true
+  patch_size: [256, 256]
+  stride: 128
+
+# -------------------------------
+# Train / Validation split
+# -------------------------------
+split:
+  val_fraction: 0.3        # fraction of patches used for validation
+  random_state: 42         # reproducibility seed for splitting
+
+# -------------------------------
+# DataLoader settings
+# -------------------------------
+dataloader:
+  batch_size: 1           # REAL number of patches per batch
+  shuffle: true
+  num_workers: 2
+  pin_memory: true
+
+sanity_check:
+  num_samples: 10
+  seed: 42

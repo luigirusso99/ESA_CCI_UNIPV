@@ -1,0 +1,60 @@
+# =====================================================
+# ESA_CCI_UNIPV - Training Configuration
+# =====================================================
+
+# -------------------------------
+# Reproducibility
+# -------------------------------
+seed: 42
+
+# -------------------------------
+# Device
+# -------------------------------
+device:
+  prefer_cuda: true
+  prefer_mps: true
+
+# -------------------------------
+# Training loop
+# -------------------------------
+training:
+  epochs: 30
+
+# -------------------------------
+# Loss function
+# -------------------------------
+loss:
+  name: "CrossEntropyLoss"
+  ignore_index: 0
+
+# -------------------------------
+# Optimizer
+# -------------------------------
+optimizer:
+  name: "Adam"
+  learning_rate: 0.0001
+  weight_decay: 0.0
+
+# -------------------------------
+# Scheduler
+# -------------------------------
+scheduler:
+  enabled: false
+  name: "StepLR"
+  step_size: 1
+  gamma: 0.1
+
+# -------------------------------
+# Logging
+# -------------------------------
+logging:
+  print_every: 1
+
+# -------------------------------
+# Checkpoints
+# -------------------------------
+
+checkpoint:
+  enabled: true
+  dir: "checkpoints/run_001_siberia"
+  monitor: "val_f1"
