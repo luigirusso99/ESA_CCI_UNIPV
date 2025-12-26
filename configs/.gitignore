@@ -1,4 +1,12 @@
 # ==============================
+# OS / Editor
+# ==============================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ==============================
 # Python
 # ==============================
 __pycache__/
@@ -9,18 +17,12 @@ __pycache__/
 .ipynb_checkpoints/
 
 # ==============================
-# OS files
-# ==============================
-.DS_Store
-Thumbs.db
-
-# ==============================
 # Logs
 # ==============================
 *.log
 
 # ==============================
-# Data (RAW + generated)
+# Data (raw + generated)
 # ==============================
 data/
 *.tif
@@ -35,20 +37,16 @@ data/
 # ==============================
 src/checkpoints/
 checkpoints/
-src/evaluation/outputs/qualitative
+src/evaluation/outputs/
+outputs/
+
+# ==============================
+# Tile splits / stats (generated)
+# ==============================
+configs/splits/
+
 # ==============================
 # Temporary files
-# =============================
+# ==============================
 tmp/
 temp/
-
-# ==============================
-# IDEs
-# ==============================
-.vscode/
-.idea/
-
-# ==============================
-# Config - Tile splitting stats
-# ==============================
-configs/splits
