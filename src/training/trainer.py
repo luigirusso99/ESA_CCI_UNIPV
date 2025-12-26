@@ -2,13 +2,14 @@
 
 import torch
 from tqdm import tqdm
-from typing import Dict
+from typing import Dict, Optional
 import os
+import math
 
 from src.training.metrics import (
     accuracy_fn,
-    kappa_fn,
     f1_macro_fn,
+    miou_fn,
 )
 
 
@@ -27,15 +28,21 @@ def train_one_epoch(
 
     total_loss = 0.0
     total_acc = 0.0
-    total_kappa = 0.0
     total_f1 = 0.0
+    total_miou = 0.0
 
-    for X, y in tqdm(trainloader, desc="Train", leave=False):
+    for X, y in trainloader:
         X = X.to(device)
         y = y.to(device)
 
+        targets = y.squeeze(1).long()
+        valid_mask = targets != ignore_index
+
+        if valid_mask.sum() == 0:
+            continue
+
         logits = model(X)
-        loss = loss_fn(logits, y.squeeze(1).long())
+        loss = loss_fn(logits, targets)
 
         optimizer.zero_grad()
         loss.backward()
@@ -43,16 +50,16 @@ def train_one_epoch(
 
         total_loss += loss.item()
         total_acc += accuracy_fn(logits, y.squeeze(1), ignore_index)
-        total_kappa += kappa_fn(logits, y.squeeze(1), ignore_index)
         total_f1 += f1_macro_fn(logits, y.squeeze(1), ignore_index)
+        total_miou += miou_fn(logits, y.squeeze(1), ignore_index)
 
     n_batches = len(trainloader)
 
     return {
         "loss": total_loss / n_batches,
         "accuracy": total_acc / n_batches,
-        "kappa": total_kappa / n_batches,
         "f1": total_f1 / n_batches,
+        "miou": total_miou / n_batches,
     }
 
 
@@ -71,28 +78,34 @@ def validate_one_epoch(
 
     total_loss = 0.0
     total_acc = 0.0
-    total_kappa = 0.0
     total_f1 = 0.0
+    total_miou = 0.0
 
-    for X, y in tqdm(valloader, desc="Val", leave=False):
+    for X, y in valloader:
         X = X.to(device)
         y = y.to(device)
 
+        targets = y.squeeze(1).long()
+        valid_mask = targets != ignore_index
+
+        if valid_mask.sum() == 0:
+            continue
+
         logits = model(X)
-        loss = loss_fn(logits, y.squeeze(1).long())
+        loss = loss_fn(logits, targets)
 
         total_loss += loss.item()
         total_acc += accuracy_fn(logits, y.squeeze(1), ignore_index)
-        total_kappa += kappa_fn(logits, y.squeeze(1), ignore_index)
         total_f1 += f1_macro_fn(logits, y.squeeze(1), ignore_index)
+        total_miou += miou_fn(logits, y.squeeze(1), ignore_index)
 
     n_batches = len(valloader)
 
     return {
         "loss": total_loss / n_batches,
         "accuracy": total_acc / n_batches,
-        "kappa": total_kappa / n_batches,
         "f1": total_f1 / n_batches,
+        "miou": total_miou / n_batches,
     }
 
 
@@ -105,6 +118,7 @@ def train(
     scheduler,
     device: torch.device,
     cfg_train: dict,
+    checkpoint_dir: Optional[str] = None,
 ) -> Dict[str, list]:
     """
     Full training loop driven by training.yaml.
@@ -113,25 +127,41 @@ def train(
     ignore_index = cfg_train["loss"]["ignore_index"]
     use_scheduler = cfg_train["scheduler"]["enabled"]
 
-    # ---- CHECKPOINT CONFIG ----
+    # ---- TRAINING CONTROL CONFIG ----
+    monitor_name = cfg_train["training"].get("monitor", "f1")
+    if monitor_name.startswith("val_"):
+        monitor_name = monitor_name.replace("val_", "")
+    monitor_tag = f"val_{monitor_name}"
+
+    mode = cfg_train["training"].get("mode", "max")
+
+    es_cfg = cfg_train.get("early_stopping", {})
+    es_enabled = es_cfg.get("enabled", False)
+    es_patience = es_cfg.get("patience", 0)
+    es_min_delta = es_cfg.get("min_delta", 0.0)
+    es_warmup = es_cfg.get("warmup_epochs", 0)
+
+    patience_counter = 0
+
     ckpt_cfg = cfg_train.get("checkpoint", {})
     save_ckpt = ckpt_cfg.get("enabled", False)
-    ckpt_dir = ckpt_cfg.get("dir", "checkpoints")
-    monitor_metric = ckpt_cfg.get("monitor", "val_f1")
 
-    os.makedirs(ckpt_dir, exist_ok=True)
-
-    best_metric = -float("inf")
+    if mode == "max":
+        best_metric = -math.inf
+        is_improvement = lambda cur, best: cur > best + es_min_delta
+    else:
+        best_metric = math.inf
+        is_improvement = lambda cur, best: cur < best - es_min_delta
 
     results = {
         "train_loss": [],
         "train_accuracy": [],
-        "train_kappa": [],
         "train_f1": [],
+        "train_miou": [],
         "val_loss": [],
         "val_accuracy": [],
-        "val_kappa": [],
         "val_f1": [],
+        "val_miou": [],
     }
 
     for epoch in range(epochs):
@@ -155,33 +185,54 @@ def train(
             ignore_index=ignore_index,
         )
 
-        # ---- CHECKPOINTING (BEST VAL F1) ----
-        current_metric = val_metrics["f1"]
+        # ---- METRIC SELECTION (DYNAMIC) ----
+        if monitor_name not in val_metrics:
+            raise KeyError(
+                f"Monitored metric '{monitor_name}' not found in val_metrics. "
+                f"Available: {list(val_metrics.keys())}"
+            )
 
-        if save_ckpt and current_metric > best_metric:
+        current_metric = val_metrics[monitor_name]
+
+        # ---- IMPROVEMENT CHECK (ONCE PER EPOCH) ----
+        improved = is_improvement(current_metric, best_metric)
+
+        if improved:
             best_metric = current_metric
+            patience_counter = 0
 
-            ckpt_path = os.path.join(
-                ckpt_dir,
-                f"best_model.pt"
-            )
+            # ---- CHECKPOINTING (BEST MODEL) ----
+            if save_ckpt and checkpoint_dir is not None:
+                ckpt_filename = f"best_model_{monitor_tag}.pt"
+                ckpt_path = os.path.join(checkpoint_dir, ckpt_filename)
+                torch.save(
+                    {
+                        "epoch": epoch + 1,
+                        "model_state_dict": model.state_dict(),
+                        "optimizer_state_dict": optimizer.state_dict(),
+                        "best_metric": best_metric,
+                        "monitor": monitor_name,
+                        "cfg_train": cfg_train,
+                    },
+                    ckpt_path,
+                )
+                print(
+                    f"Checkpoint saved ({ckpt_filename}) "
+                    f"(best {monitor_tag} = {best_metric:.4f})"
+                )
+        else:
+            patience_counter += 1
 
-            torch.save(
-                {
-                    "epoch": epoch + 1,
-                    "model_state_dict": model.state_dict(),
-                    "optimizer_state_dict": optimizer.state_dict(),
-                    "val_f1": best_metric,
-                    "cfg_train": cfg_train,
-                },
-                ckpt_path,
-            )
+        # ---- EARLY STOPPING LOGIC ----
+        if es_enabled and (epoch + 1) > es_warmup:
+            if patience_counter >= es_patience:
+                print(
+                    f"Early stopping triggered at epoch {epoch + 1} "
+                    f"(best {monitor_name} = {best_metric:.4f})"
+                )
+                break
 
-            print(
-                f"Checkpoint saved (best val F1 = {best_metric:.4f}) saved at: {ckpt_path}"
-            )
-
-        if use_scheduler:
+        if use_scheduler and scheduler is not None:
             scheduler.step()
             print(f"LR updated to {scheduler.get_last_lr()}")
 
@@ -190,7 +241,6 @@ def train(
             f"Train | "
             f"Loss: {train_metrics['loss']:.4f} | "
             f"Acc: {train_metrics['accuracy']:.2f}% | "
-            f"Kappa: {train_metrics['kappa']:.3f} | "
             f"F1: {train_metrics['f1']:.3f}"
         )
 
@@ -198,13 +248,14 @@ def train(
             f"Val   | "
             f"Loss: {val_metrics['loss']:.4f} | "
             f"Acc: {val_metrics['accuracy']:.2f}% | "
-            f"Kappa: {val_metrics['kappa']:.3f} | "
             f"F1: {val_metrics['f1']:.3f}"
         )
 
         # ---- STORE ----
-        for k in train_metrics:
-            results[f"train_{k}"].append(train_metrics[k])
-            results[f"val_{k}"].append(val_metrics[k])
+        for k, v in train_metrics.items():
+            results[f"train_{k}"].append(v)
+
+        for k, v in val_metrics.items():
+            results[f"val_{k}"].append(v)
 
     return results

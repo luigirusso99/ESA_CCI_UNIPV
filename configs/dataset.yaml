@@ -7,26 +7,49 @@
 # -------------------------------
 dataset:
   base_path: "/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS"
-  region: "Amazon"            # one of: Amazon, Africa, Siberia
+  region: "africa"    # one of: amazonia, africa, siberia
 
-  # expected internal structure:
-  # <base_path>/<region>/
-  #   ├── s1/ 
-  #   └── ground_reference/
+# Expected structure:
+# <base_path>/<region>/
+#   ├── s1/
+#   └── ground_reference/
+
+# -------------------------------
+# Derived data (tile-level)
+# -------------------------------
+derived:
+  splits_base_dir: "configs/splits"
+  tile_stats_file: "tile_stats.json"
+  tile_split_file: "tile_split.json"
+
+# -------------------------------
+# Tile clustering & split policy
+# -------------------------------
+tile_split:
+  enabled: true
+
+  clustering:
+    method: "kmeans"
+    n_clusters: 4
+    random_state: 42
+
+  split:
+    val_fraction: 0.2
+    random_state: 42
 
 # -------------------------------
 # Temporal settings
 # -------------------------------
 temporal:
-  t_len: 28                # number of temporal acquisitions per sample
+  t_len: 28
 
 # -------------------------------
 # Spatial settings
 # -------------------------------
 spatial:
-  out_size: [512, 512]     # resize GT and S1 to this size
-  vh_only: true            # use only VH polarization
-  return_y_long: false     # GT as float (1,H,W) or long (H,W)
+  out_size: [512, 512]
+  vh_only: true
+  return_y_long: false
 
 # -------------------------------
 # Patching settings
@@ -37,21 +60,24 @@ patching:
   stride: 128
 
 # -------------------------------
-# Train / Validation split
+# Data augmentation (applied in Dataset)
 # -------------------------------
-split:
-  val_fraction: 0.3        # fraction of patches used for validation
-  random_state: 42         # reproducibility seed for splitting
+augmentation:
+  enabled: true # false if you do not want augmentations
+  horizontal_flip: true
+  vertical_flip: true
 
 # -------------------------------
 # DataLoader settings
 # -------------------------------
 dataloader:
-  batch_size: 1           # REAL number of patches per batch
-  shuffle: true
+  batch_size: 1
   num_workers: 2
   pin_memory: true
 
+# -------------------------------
+# Sanity checks / debug
+# -------------------------------
 sanity_check:
   num_samples: 10
   seed: 42

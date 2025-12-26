@@ -35,9 +35,10 @@ data/
 # ==============================
 src/checkpoints/
 checkpoints/
+src/evaluation/outputs/qualitative
 # ==============================
 # Temporary files
-# ==============================
+# =============================
 tmp/
 temp/
 
@@ -46,3 +47,8 @@ temp/
 # ==============================
 .vscode/
 .idea/
+
+# ==============================
+# Config - Tile splitting stats
+# ==============================
+configs/splits

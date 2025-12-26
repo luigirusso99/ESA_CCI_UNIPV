@@ -9,6 +9,8 @@ from src.utils.normalization import norm_s1_values
 from src.data.legend import load_legend, Legend
 from src.data.patching import patch_tensors
 from typing import Tuple
+import json
+import random
 
 class S1Dataset(Dataset):
     def __init__(
@@ -22,6 +24,9 @@ class S1Dataset(Dataset):
         return_y_long: bool = False,
         patch_size: Tuple[int, int] = None,
         stride: int = None,
+        tile_split_path: str = None,
+        split: str = "train",
+        augmentation_cfg: dict = None,
     ):
         self.pairs = build_pairs(root_s1, root_gt, t_len)
         self.t_len = t_len
@@ -31,6 +36,23 @@ class S1Dataset(Dataset):
         self.return_y_long = return_y_long
         self.patch_size = patch_size
         self.stride = stride
+
+        if tile_split_path is not None:
+            with open(tile_split_path, 'r') as f:
+                splits = json.load(f)
+            if split == "train":
+                selected_tiles = set(splits.get("train_tiles", []))
+            elif split == "val":
+                selected_tiles = set(splits.get("val_tiles", []))
+            else:
+                selected_tiles = set()
+            # Filter pairs to only include tiles in the selected split to avoid spatial leakage
+            self.pairs = [pair for pair in self.pairs if pair[0].split('/')[-1].split('.')[0] in selected_tiles]
+
+        self.augmentation_cfg = augmentation_cfg or {}
+        self.use_aug = self.augmentation_cfg.get("enabled", False)
+        self.p_hflip = 0.5 if self.augmentation_cfg.get("horizontal_flip", False) else 0.0
+        self.p_vflip = 0.5 if self.augmentation_cfg.get("vertical_flip", False) else 0.0
 
     def __len__(self):
         return len(self.pairs)
@@ -62,6 +84,21 @@ class S1Dataset(Dataset):
         # (T, H, W)
         return np.stack(series, axis=0)
 
+    def _apply_augmentations(self, x: torch.Tensor, y: torch.Tensor):
+        # x: (T,H,W), y: (H,W) or (1,H,W)
+        if not self.use_aug:
+            return x, y
+
+        if random.random() < self.p_hflip:
+            x = torch.flip(x, dims=[-1])
+            y = torch.flip(y, dims=[-1])
+
+        if random.random() < self.p_vflip:
+            x = torch.flip(x, dims=[-2])
+            y = torch.flip(y, dims=[-2])
+
+        return x, y
+
     def __getitem__(self, idx):
         gt_path, s1_paths = self.pairs[idx]
 
@@ -74,6 +111,8 @@ class S1Dataset(Dataset):
             y_t = torch.from_numpy(y).to(torch.long)         # (H,W)
         else:
             y_t = torch.from_numpy(y).to(torch.float32).unsqueeze(0)  # (1,H,W)
+
+        x_t, y_t = self._apply_augmentations(x_t, y_t)
 
         if self.patch_size is not None and self.stride is not None:
             # Add batch dimension
@@ -123,6 +162,7 @@ if __name__ == "__main__":
             if dataset_cfg["patching"]["enabled"] else None,
         stride=dataset_cfg["patching"]["stride"]
             if dataset_cfg["patching"]["enabled"] else None,
+        augmentation_cfg=dataset_cfg.get("augmentation", {}),
     )
 
     print(f"\nScene-level dataset length: {len(dataset)}")
