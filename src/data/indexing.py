@@ -6,9 +6,9 @@ def list_files(root: str) -> List[str]:
     files = [
         os.path.join(root, f)
         for f in os.listdir(root)
-        if not f.split("_")[0].startswith(".")
+        if not f.startswith(".")
+        and f.lower().endswith((".tif", ".tiff"))
     ]
-    # Consiglio: sorting per riproducibilità
     files.sort()
     return files
 
@@ -30,3 +30,23 @@ def build_pairs(root_s1: str, root_gt: str, t_len: int) -> List[Tuple[str, List[
         idx += t_len
 
     return pairs
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root_s1", type=str, required=True)
+    parser.add_argument("--root_gt", type=str, required=True)
+    parser.add_argument("--t_len", type=int, required=True)
+    parser.add_argument("--n", type=int, default=5, help="numero di tile da stampare")
+    args = parser.parse_args()
+
+    pairs = build_pairs(args.root_s1, args.root_gt, args.t_len)
+
+    print(f"\nTotale tile: {len(pairs)}\n")
+
+    for i, (gt, s1_list) in enumerate(pairs[: args.n]):
+        print(f"[{i}] GT:", os.path.basename(gt))
+        for t, s1 in enumerate(s1_list):
+            print(f"    t={t}: {os.path.basename(s1)}")
+        print("-" * 40)

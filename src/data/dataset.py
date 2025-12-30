@@ -29,6 +29,8 @@ class S1Dataset(Dataset):
         augmentation_cfg: dict = None,
     ):
         self.pairs = build_pairs(root_s1, root_gt, t_len)
+        self.gt_paths = [p[0] for p in self.pairs]
+        self.s1_paths = [p[1] for p in self.pairs]
         self.t_len = t_len
         self.legend = legend
         self.out_size = out_size

@@ -1,3 +1,5 @@
+# Compatibility for Python 3.9 type hints
+from typing import List, Optional
 # src/training/metrics.py
 
 import torch
@@ -8,10 +10,10 @@ from sklearn.metrics import confusion_matrix
 def accuracy_fn(
     logits: torch.Tensor,
     targets: torch.Tensor,
-    ignore_index: int = 0,
+    ignore_class_ids: Optional[List[int]] = None,
 ) -> float:
     """
-    Pixel-wise accuracy.
+    Pixel-wise accuracy computed on valid pixels only (excluding ignore_class_ids).
 
     Parameters
     ----------
@@ -19,15 +21,30 @@ def accuracy_fn(
         Shape (B, C, H, W)
     targets : torch.Tensor
         Shape (B, H, W)
+    ignore_class_ids : list or None
+        List of class IDs to ignore
 
     Returns
     -------
     float
         Accuracy in percentage.
     """
+    if ignore_class_ids is None:
+        ignore_class_ids = []
+
     with torch.no_grad():
         preds = torch.argmax(logits, dim=1)
-        valid_mask = targets != ignore_index
+
+        ignore_tensor = torch.tensor(
+            ignore_class_ids,
+            device=targets.device,
+            dtype=targets.dtype,
+        )
+
+        valid_mask = ~torch.isin(targets, ignore_tensor)
+        if valid_mask.sum() == 0:
+            return 0.0
+
         correct = (preds[valid_mask] == targets[valid_mask]).sum().item()
         total = valid_mask.sum().item()
         acc = (correct / total) * 100.0 if total > 0 else 0.0
@@ -37,18 +54,27 @@ def accuracy_fn(
 def kappa_fn(
     logits: torch.Tensor,
     targets: torch.Tensor,
-    ignore_index: int = 0,
+    ignore_class_ids: Optional[List[int]] = None,
 ) -> float:
     """
-    Cohen's Kappa computed on valid pixels only (ignore no-data).
+    Cohen's Kappa computed on valid pixels only (excluding ignore_class_ids).
 
     logits: (B, C, H, W)
     targets: (B, H, W)
     """
+    if ignore_class_ids is None:
+        ignore_class_ids = []
+
     with torch.no_grad():
         preds = torch.argmax(logits, dim=1)
 
-        valid_mask = targets != ignore_index
+        ignore_tensor = torch.tensor(
+            ignore_class_ids,
+            device=targets.device,
+            dtype=targets.dtype,
+        )
+
+        valid_mask = ~torch.isin(targets, ignore_tensor)
         if valid_mask.sum() == 0:
             return 0.0
 
@@ -66,18 +92,27 @@ def kappa_fn(
 def f1_macro_fn(
     logits: torch.Tensor,
     targets: torch.Tensor,
-    ignore_index: int = 0,
+    ignore_class_ids: Optional[List[int]] = None,
 ) -> float:
     """
-    Macro F1-score computed on valid pixels only (ignore no-data).
+    Macro F1-score computed on valid pixels only (excluding ignore_class_ids).
 
     logits: (B, C, H, W)
     targets: (B, H, W)
     """
+    if ignore_class_ids is None:
+        ignore_class_ids = []
+
     with torch.no_grad():
         preds = torch.argmax(logits, dim=1)
 
-        valid_mask = targets != ignore_index
+        ignore_tensor = torch.tensor(
+            ignore_class_ids,
+            device=targets.device,
+            dtype=targets.dtype,
+        )
+
+        valid_mask = ~torch.isin(targets, ignore_tensor)
         if valid_mask.sum() == 0:
             return 0.0
 
@@ -96,12 +131,12 @@ def f1_macro_fn(
 def confusion_matrix_fn(
     logits: torch.Tensor,
     targets: torch.Tensor,
-    ignore_index: int = 0,
+    ignore_class_ids: Optional[List[int]] = None,
     normalize: bool = False,
-    labels: list = None,
+    labels: Optional[List[int]] = None,
 ):
     """
-    Confusion matrix computed on valid pixels only (ignore no-data).
+    Confusion matrix computed on valid pixels only (excluding ignore_class_ids).
 
     Parameters
     ----------
@@ -113,12 +148,17 @@ def confusion_matrix_fn(
         If True, rows are normalized to sum to 1
     labels : list or None
         Explicit class labels (e.g. [1,2,...,10])
+    ignore_class_ids : list or None
+        List of class IDs to ignore
 
     Returns
     -------
-    np.ndarray
-        Confusion matrix (K x K)
+    np.ndarray or None
+        Confusion matrix (K x K) or None if no valid pixels
     """
+    if ignore_class_ids is None:
+        ignore_class_ids = []
+
     with torch.no_grad():
         preds = torch.argmax(logits, dim=1)  # (B,H,W) or already flat
 
@@ -126,7 +166,13 @@ def confusion_matrix_fn(
         preds = preds.reshape(-1)
         targets = targets.reshape(-1)
 
-        valid_mask = targets != ignore_index
+        ignore_tensor = torch.tensor(
+            ignore_class_ids,
+            device=targets.device,
+            dtype=targets.dtype,
+        )
+
+        valid_mask = ~torch.isin(targets, ignore_tensor)
         if valid_mask.sum() == 0:
             return None
 
@@ -149,21 +195,30 @@ def confusion_matrix_fn(
 def miou_fn(
     logits: torch.Tensor,
     targets: torch.Tensor,
-    ignore_index: int = 0,
-    labels: list = None,
+    ignore_class_ids: Optional[List[int]] = None,
+    labels: Optional[List[int]] = None,
 ) -> float:
     """
-    Mean Intersection over Union (mIoU) computed on valid pixels only.
+    Mean Intersection over Union (mIoU) computed on valid pixels only (excluding ignore_class_ids).
 
     Returns
     -------
     float
         mIoU over classes present in labels
     """
+    if ignore_class_ids is None:
+        ignore_class_ids = []
+
     with torch.no_grad():
         preds = torch.argmax(logits, dim=1)
 
-        valid_mask = targets != ignore_index
+        ignore_tensor = torch.tensor(
+            ignore_class_ids,
+            device=targets.device,
+            dtype=targets.dtype,
+        )
+
+        valid_mask = ~torch.isin(targets, ignore_tensor)
         if valid_mask.sum() == 0:
             return 0.0
 

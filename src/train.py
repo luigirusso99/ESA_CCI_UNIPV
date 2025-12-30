@@ -32,229 +32,235 @@ def main():
     # LOAD CONFIGS
     # --------------------------------------------------
     dataset_cfg = load_config("configs/dataset.yaml")
+    regions = dataset_cfg["dataset"]["regions"]
     augment_cfg = dataset_cfg.get("augmentation", None)
     train_cfg = load_config("configs/training.yaml")
     legend = load_legend("configs/legend.yaml")
 
-    region = dataset_cfg["dataset"]["region"]
-    print(f"[DATASET] Region: {region}")
+    for region in regions:
+        print(f"[DATASET] Region: {region}")
 
-    # --------------------------------------------------
-    # Reproducibility
-    # --------------------------------------------------
-    seed = train_cfg["seed"]
-    torch.manual_seed(seed)
-    if torch.backends.mps.is_available():
-        torch.mps.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
+        # --------------------------------------------------
+        # Reproducibility
+        # --------------------------------------------------
+        seed = train_cfg["seed"]
+        torch.manual_seed(seed)
+        if torch.backends.mps.is_available():
+            torch.mps.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
 
-    # --------------------------------------------------
-    # Device
-    # --------------------------------------------------
-    device = get_device(train_cfg)
-    print(f"\nUsing device: {device}")
+        # --------------------------------------------------
+        # Device
+        # --------------------------------------------------
+        device = get_device(train_cfg)
+        print(f"\nUsing device: {device}")
 
-    # --------------------------------------------------
-    # DATASET 
-    # --------------------------------------------------
-    base_path = dataset_cfg["dataset"]["base_path"]
-    
+        # --------------------------------------------------
+        # DATASET 
+        # --------------------------------------------------
+        base_path = dataset_cfg["dataset"]["base_path"]
+        
 
-    region_root = os.path.join(base_path, region)
-    root_s1 = os.path.join(region_root, "s1")
-    root_gt = os.path.join(region_root, "ground_reference")
+        region_root = os.path.join(base_path, region)
+        root_s1 = os.path.join(region_root, "s1")
+        root_gt = os.path.join(region_root, "ground_reference")
 
-    split_json = os.path.join(
-        dataset_cfg["derived"]["splits_base_dir"],
-        region,
-        dataset_cfg["derived"]["tile_split_file"],
-    )
-
-    train_dataset = S1Dataset(
-        root_s1=root_s1,
-        root_gt=root_gt,
-        t_len=dataset_cfg["temporal"]["t_len"],
-        legend=legend,
-        out_size=tuple(dataset_cfg["spatial"]["out_size"]),
-        vh_only=dataset_cfg["spatial"]["vh_only"],
-        return_y_long=dataset_cfg["spatial"]["return_y_long"],
-        patch_size=tuple(dataset_cfg["patching"]["patch_size"])
-            if dataset_cfg["patching"]["enabled"] else None,
-        stride=dataset_cfg["patching"]["stride"]
-            if dataset_cfg["patching"]["enabled"] else None,
-        tile_split_path=split_json,
-        augmentation_cfg=augment_cfg,
-        split="train",
-    )
-
-    val_dataset = S1Dataset(
-        root_s1=root_s1,
-        root_gt=root_gt,
-        t_len=dataset_cfg["temporal"]["t_len"],
-        legend=legend,
-        out_size=tuple(dataset_cfg["spatial"]["out_size"]),
-        vh_only=dataset_cfg["spatial"]["vh_only"],
-        return_y_long=dataset_cfg["spatial"]["return_y_long"],
-        patch_size=tuple(dataset_cfg["patching"]["patch_size"])
-            if dataset_cfg["patching"]["enabled"] else None,
-        stride=dataset_cfg["patching"]["stride"]
-            if dataset_cfg["patching"]["enabled"] else None,
-        tile_split_path=split_json,
-        augmentation_cfg=None,
-        split="val",
-    )
-
-    print(
-        f"[TILE SPLIT] Train tiles: {len(train_dataset)} | "
-        f"Val tiles: {len(val_dataset)}"
-    )
-
-    X_train, y_train = build_patch_dataset_in_ram(train_dataset)
-    X_val, y_val = build_patch_dataset_in_ram(val_dataset)
-
-    print(f"Train patches in RAM: {X_train.shape[0]}")
-    print(f"Val patches in RAM:   {X_val.shape[0]}")
-
-    # --------------------------------------------------
-    # DATALOADERS
-    # --------------------------------------------------
-    batch_size = dataset_cfg["dataloader"]["batch_size"]
-    num_workers = dataset_cfg["dataloader"]["num_workers"]
-
-    trainloader = DataLoader(
-        TensorDataset(X_train, y_train),
-        batch_size=batch_size,
-        shuffle=True,
-        num_workers=num_workers,
-        pin_memory=True,
-    )
-
-    valloader = DataLoader(
-        TensorDataset(X_val, y_val),
-        batch_size=batch_size,
-        shuffle=False,
-        num_workers=num_workers,
-        pin_memory=True,
-    )
-    
-    # --------------------------------------------------
-    # MODEL
-    # --------------------------------------------------
-    from monai.networks.nets import SwinUNETR
-
-    model = SwinUNETR(
-        img_size = dataset_cfg['patching']['patch_size'][0],
-        in_channels=dataset_cfg["temporal"]["t_len"],
-        out_channels=legend.num_classes,
-        feature_size=48,
-        spatial_dims=2,
-    ).to(device)
-
-    print("\nModel instantiated.")
-
-    # --------------------------------------------------
-    # LOSS
-    # --------------------------------------------------
-    use_class_weights = train_cfg["loss"].get("use_class_weights", False)
-
-    class_weights = None
-    if use_class_weights:
-        class_weights_path = os.path.join(
+        split_json = os.path.join(
             dataset_cfg["derived"]["splits_base_dir"],
             region,
-            "class_weights.json",
+            dataset_cfg["derived"]["tile_split_file"],
         )
 
-        if not os.path.exists(class_weights_path):
-            raise FileNotFoundError(
-                f"class_weights.json not found at {class_weights_path}"
-            )
+        train_dataset = S1Dataset(
+            root_s1=root_s1,
+            root_gt=root_gt,
+            t_len=dataset_cfg["temporal"]["t_len"],
+            legend=legend,
+            out_size=tuple(dataset_cfg["spatial"]["out_size"]),
+            vh_only=dataset_cfg["spatial"]["vh_only"],
+            return_y_long=dataset_cfg["spatial"]["return_y_long"],
+            patch_size=tuple(dataset_cfg["patching"]["patch_size"])
+                if dataset_cfg["patching"]["enabled"] else None,
+            stride=dataset_cfg["patching"]["stride"]
+                if dataset_cfg["patching"]["enabled"] else None,
+            tile_split_path=split_json,
+            augmentation_cfg=augment_cfg,
+            split="train",
+        )
 
-        import json
-        with open(class_weights_path, "r") as f:
-            cw = json.load(f)
+        val_dataset = S1Dataset(
+            root_s1=root_s1,
+            root_gt=root_gt,
+            t_len=dataset_cfg["temporal"]["t_len"],
+            legend=legend,
+            out_size=tuple(dataset_cfg["spatial"]["out_size"]),
+            vh_only=dataset_cfg["spatial"]["vh_only"],
+            return_y_long=dataset_cfg["spatial"]["return_y_long"],
+            patch_size=tuple(dataset_cfg["patching"]["patch_size"])
+                if dataset_cfg["patching"]["enabled"] else None,
+            stride=dataset_cfg["patching"]["stride"]
+                if dataset_cfg["patching"]["enabled"] else None,
+            tile_split_path=split_json,
+            augmentation_cfg=None,
+            split="val",
+        )
 
-        class_weights = torch.tensor(
-            cw["weights"],
-            dtype=torch.float32,
+        print(
+            f"[TILE SPLIT] Train tiles: {len(train_dataset)} | "
+            f"Val tiles: {len(val_dataset)}"
+        )
+
+        X_train, y_train = build_patch_dataset_in_ram(train_dataset)
+        X_val, y_val = build_patch_dataset_in_ram(val_dataset)
+
+        print(f"Train patches in RAM: {X_train.shape[0]}")
+        print(f"Val patches in RAM:   {X_val.shape[0]}")
+
+        # --------------------------------------------------
+        # DATALOADERS
+        # --------------------------------------------------
+        batch_size = dataset_cfg["dataloader"]["batch_size"]
+        num_workers = dataset_cfg["dataloader"]["num_workers"]
+
+        trainloader = DataLoader(
+            TensorDataset(X_train, y_train),
+            batch_size=batch_size,
+            shuffle=True,
+            num_workers=num_workers,
+            pin_memory=True,
+        )
+
+        valloader = DataLoader(
+            TensorDataset(X_val, y_val),
+            batch_size=batch_size,
+            shuffle=False,
+            num_workers=num_workers,
+            pin_memory=True,
+        )
+        
+        # --------------------------------------------------
+        # MODEL
+        # --------------------------------------------------
+        from src.models.swin_unetr import build_swin_unetr
+        in_channels = dataset_cfg["temporal"]["t_len"]
+        out_channels = legend.num_classes
+
+        model = build_swin_unetr(
+            img_size=dataset_cfg["patching"]["patch_size"],
+            in_channels=in_channels,
+            out_channels=out_channels,
+            feature_size=48,
+            spatial_dims=2,
             device=device,
         )
 
-        print("[LOSS] Using class-weighted CrossEntropyLoss")
-    else:
-        print("[LOSS] Using standard CrossEntropyLoss")
+        print(f"\nModel instantiated via build_swin_unetr: {model.__class__.__name__}")
 
-    loss_fn = nn.CrossEntropyLoss(
-        weight=class_weights,
-        ignore_index=train_cfg["loss"]["ignore_index"],
-    )
+        # --------------------------------------------------
+        # LOSS
+        # --------------------------------------------------
+        use_class_weights = train_cfg["loss"].get("use_class_weights", False)
 
-    # --------------------------------------------------
-    # OPTIMIZER
-    # --------------------------------------------------
-    optimizer = Adam(
-        model.parameters(),
-        lr=train_cfg["optimizer"]["learning_rate"],
-        weight_decay=train_cfg["optimizer"]["weight_decay"],
-    )
-
-    # --------------------------------------------------
-    # SCHEDULER (optional)
-    # --------------------------------------------------
-    scheduler = None
-    sched_cfg = train_cfg["scheduler"]
-
-    if sched_cfg["enabled"]:
-        if sched_cfg["name"] == "CosineAnnealingLR":
-            scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-                optimizer,
-                T_max=sched_cfg["t_max"],
-                eta_min=sched_cfg["eta_min"],
+        class_weights = None
+        if use_class_weights:
+            class_weights_path = os.path.join(
+                dataset_cfg["derived"]["splits_base_dir"],
+                region,
+                "class_weights.json",
             )
 
-        elif sched_cfg["name"] == "StepLR":
-            scheduler = torch.optim.lr_scheduler.StepLR(
-                optimizer,
-                step_size=sched_cfg["step_size"],
-                gamma=sched_cfg["gamma"],
+            if not os.path.exists(class_weights_path):
+                raise FileNotFoundError(
+                    f"class_weights.json not found at {class_weights_path}"
+                )
+
+            import json
+            with open(class_weights_path, "r") as f:
+                cw = json.load(f)
+
+            class_weights = torch.tensor(
+                cw["weights"],
+                dtype=torch.float32,
+                device=device,
             )
 
+            print("[LOSS] Using class-weighted CrossEntropyLoss")
         else:
-            raise ValueError(
-                f"Unknown scheduler: {sched_cfg['name']}"
-            )
+            print("[LOSS] Using standard CrossEntropyLoss")
 
-    # --------------------------------------------------
-    # CHECKPOINT DIRECTORY (region-based)
-    # --------------------------------------------------
-    checkpoint_dir = None
-    if train_cfg["checkpoint"]["enabled"]:
-        checkpoint_dir = os.path.join(
-            train_cfg["checkpoint"]["base_dir"],
-            region,
+        
+        ignore_class_ids = train_cfg["loss"]["ignore_class_ids"]
+        primary_ignore_index = ignore_class_ids[0]
+        loss_fn = nn.CrossEntropyLoss(
+            weight=class_weights,
+            ignore_index=primary_ignore_index,
         )
-        os.makedirs(checkpoint_dir, exist_ok=True)
 
-        print(f"[CHECKPOINT] Saving best model to: {checkpoint_dir}")
+        # --------------------------------------------------
+        # OPTIMIZER
+        # --------------------------------------------------
+        optimizer = Adam(
+            model.parameters(),
+            lr=train_cfg["optimizer"]["learning_rate"],
+            weight_decay=train_cfg["optimizer"]["weight_decay"],
+        )
 
-    # --------------------------------------------------
-    # TRAIN
-    # --------------------------------------------------
-    results = train(
-        model=model,
-        trainloader=trainloader,
-        valloader=valloader,
-        optimizer=optimizer,
-        loss_fn=loss_fn,
-        scheduler=scheduler,
-        device=device,
-        cfg_train=train_cfg,
-        checkpoint_dir=checkpoint_dir,
-    )
+        # --------------------------------------------------
+        # SCHEDULER (optional)
+        # --------------------------------------------------
+        scheduler = None
+        sched_cfg = train_cfg["scheduler"]
 
-    print("\nTraining completed.")
-    return results
+        if sched_cfg["enabled"]:
+            if sched_cfg["name"] == "CosineAnnealingLR":
+                scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                    optimizer,
+                    T_max=sched_cfg["t_max"],
+                    eta_min=sched_cfg["eta_min"],
+                )
+
+            elif sched_cfg["name"] == "StepLR":
+                scheduler = torch.optim.lr_scheduler.StepLR(
+                    optimizer,
+                    step_size=sched_cfg["step_size"],
+                    gamma=sched_cfg["gamma"],
+                )
+
+            else:
+                raise ValueError(
+                    f"Unknown scheduler: {sched_cfg['name']}"
+                )
+
+        # --------------------------------------------------
+        # CHECKPOINT DIRECTORY (region-based)
+        # --------------------------------------------------
+        checkpoint_dir = None
+        if train_cfg["checkpoint"]["enabled"]:
+            checkpoint_dir = os.path.join(
+                train_cfg["checkpoint"]["base_dir"],
+                region,
+            )
+            os.makedirs(checkpoint_dir, exist_ok=True)
+
+            print(f"[CHECKPOINT] Saving best model to: {checkpoint_dir}")
+
+        # --------------------------------------------------
+        # TRAIN
+        # --------------------------------------------------
+        train(
+            model=model,
+            trainloader=trainloader,
+            valloader=valloader,
+            optimizer=optimizer,
+            loss_fn=loss_fn,
+            scheduler=scheduler,
+            device=device,
+            cfg_train=train_cfg,
+            checkpoint_dir=checkpoint_dir,
+        )
+
+        print(f"[DONE] Training completed for region: {region}")
 
 if __name__ == "__main__":
     main()

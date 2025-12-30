@@ -6,11 +6,11 @@ device:
 
 training:
   epochs: 100
-  monitor: "val_miou" # "val_accuracy", "val_mIoU", "val_f1"
+  monitor: "val_miou" # "val_accuracy", "val_miou", "val_f1"
   mode: "max"
 
 loss:
-  ignore_index: 0
+  ignore_class_ids: [0, 9] #ignore nodata and water pixels
   use_class_weights: true
 
 optimizer:

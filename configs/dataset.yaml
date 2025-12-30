@@ -6,8 +6,8 @@
 # Dataset root and region
 # -------------------------------
 dataset:
-  base_path: "/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS"
-  region: "africa"    # one of: amazonia, africa, siberia
+  base_path: "/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training" # path to training tiles
+  regions: ["amazonia", "africa", "siberia"]    
 
 # Expected structure:
 # <base_path>/<region>/
@@ -34,7 +34,7 @@ tile_split:
     random_state: 42
 
   split:
-    val_fraction: 0.2
+    val_fraction: 0.1
     random_state: 42
 
 # -------------------------------

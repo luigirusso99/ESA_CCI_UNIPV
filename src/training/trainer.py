@@ -12,14 +12,13 @@ from src.training.metrics import (
     miou_fn,
 )
 
-
 def train_one_epoch(
     model: torch.nn.Module,
     trainloader: torch.utils.data.DataLoader,
     optimizer: torch.optim.Optimizer,
     loss_fn,
     device: torch.device,
-    ignore_index: int,
+    ignore_class_ids: list,
 ) -> Dict[str, float]:
     """
     Train model for one epoch.
@@ -30,38 +29,47 @@ def train_one_epoch(
     total_acc = 0.0
     total_f1 = 0.0
     total_miou = 0.0
+    n_used = 0
+    ignore_ids_t = torch.tensor(ignore_class_ids, device=device)
 
     for X, y in trainloader:
         X = X.to(device)
         y = y.to(device)
 
         targets = y.squeeze(1).long()
-        valid_mask = targets != ignore_index
+        valid_mask = ~torch.isin(targets, ignore_ids_t)
 
         if valid_mask.sum() == 0:
             continue
 
         logits = model(X)
-        loss = loss_fn(logits, targets)
+        logits_flat = logits.permute(0, 2, 3, 1).reshape(-1, logits.shape[1])
+        targets_flat = targets.view(-1)
+
+        logits_masked = logits_flat[valid_mask.view(-1)]
+        targets_masked = targets_flat[valid_mask.view(-1)]
+
+        loss = loss_fn(logits_masked, targets_masked)
 
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
 
         total_loss += loss.item()
-        total_acc += accuracy_fn(logits, y.squeeze(1), ignore_index)
-        total_f1 += f1_macro_fn(logits, y.squeeze(1), ignore_index)
-        total_miou += miou_fn(logits, y.squeeze(1), ignore_index)
+        total_acc += accuracy_fn(logits, y.squeeze(1), ignore_class_ids)
+        total_f1 += f1_macro_fn(logits, y.squeeze(1), ignore_class_ids)
+        total_miou += miou_fn(logits, y.squeeze(1), ignore_class_ids)
+        n_used += 1
 
-    n_batches = len(trainloader)
+    if n_used == 0:
+        return {"loss": 0.0, "accuracy": 0.0, "f1": 0.0, "miou": 0.0}
 
     return {
-        "loss": total_loss / n_batches,
-        "accuracy": total_acc / n_batches,
-        "f1": total_f1 / n_batches,
-        "miou": total_miou / n_batches,
+        "loss": total_loss / n_used,
+        "accuracy": total_acc / n_used,
+        "f1": total_f1 / n_used,
+        "miou": total_miou / n_used,
     }
-
 
 @torch.inference_mode()
 def validate_one_epoch(
@@ -69,7 +77,7 @@ def validate_one_epoch(
     valloader: torch.utils.data.DataLoader,
     loss_fn,
     device: torch.device,
-    ignore_index: int,
+    ignore_class_ids: list,
 ) -> Dict[str, float]:
     """
     Validate model for one epoch.
@@ -80,32 +88,42 @@ def validate_one_epoch(
     total_acc = 0.0
     total_f1 = 0.0
     total_miou = 0.0
+    n_used = 0
+    ignore_ids_t = torch.tensor(ignore_class_ids, device=device)
 
     for X, y in valloader:
         X = X.to(device)
         y = y.to(device)
 
         targets = y.squeeze(1).long()
-        valid_mask = targets != ignore_index
+        valid_mask = ~torch.isin(targets, ignore_ids_t)
 
         if valid_mask.sum() == 0:
             continue
 
         logits = model(X)
-        loss = loss_fn(logits, targets)
+        logits_flat = logits.permute(0, 2, 3, 1).reshape(-1, logits.shape[1])
+        targets_flat = targets.view(-1)
+
+        logits_masked = logits_flat[valid_mask.view(-1)]
+        targets_masked = targets_flat[valid_mask.view(-1)]
+
+        loss = loss_fn(logits_masked, targets_masked)
 
         total_loss += loss.item()
-        total_acc += accuracy_fn(logits, y.squeeze(1), ignore_index)
-        total_f1 += f1_macro_fn(logits, y.squeeze(1), ignore_index)
-        total_miou += miou_fn(logits, y.squeeze(1), ignore_index)
+        total_acc += accuracy_fn(logits, y.squeeze(1), ignore_class_ids)
+        total_f1 += f1_macro_fn(logits, y.squeeze(1), ignore_class_ids)
+        total_miou += miou_fn(logits, y.squeeze(1), ignore_class_ids)
+        n_used += 1
 
-    n_batches = len(valloader)
+    if n_used == 0:
+        return {"loss": 0.0, "accuracy": 0.0, "f1": 0.0, "miou": 0.0}
 
     return {
-        "loss": total_loss / n_batches,
-        "accuracy": total_acc / n_batches,
-        "f1": total_f1 / n_batches,
-        "miou": total_miou / n_batches,
+        "loss": total_loss / n_used,
+        "accuracy": total_acc / n_used,
+        "f1": total_f1 / n_used,
+        "miou": total_miou / n_used,
     }
 
 
@@ -124,7 +142,7 @@ def train(
     Full training loop driven by training.yaml.
     """
     epochs = cfg_train["training"]["epochs"]
-    ignore_index = cfg_train["loss"]["ignore_index"]
+    ignore_class_ids = cfg_train["loss"]["ignore_class_ids"]
     use_scheduler = cfg_train["scheduler"]["enabled"]
 
     # ---- TRAINING CONTROL CONFIG ----
@@ -174,7 +192,7 @@ def train(
             optimizer=optimizer,
             loss_fn=loss_fn,
             device=device,
-            ignore_index=ignore_index,
+            ignore_class_ids=ignore_class_ids,
         )
 
         val_metrics = validate_one_epoch(
@@ -182,10 +200,9 @@ def train(
             valloader=valloader,
             loss_fn=loss_fn,
             device=device,
-            ignore_index=ignore_index,
+            ignore_class_ids=ignore_class_ids,
         )
 
-        # ---- METRIC SELECTION (DYNAMIC) ----
         if monitor_name not in val_metrics:
             raise KeyError(
                 f"Monitored metric '{monitor_name}' not found in val_metrics. "
@@ -203,7 +220,7 @@ def train(
 
             # ---- CHECKPOINTING (BEST MODEL) ----
             if save_ckpt and checkpoint_dir is not None:
-                ckpt_filename = f"best_model_{monitor_tag}.pt"
+                ckpt_filename = f"best_model.pt"
                 ckpt_path = os.path.join(checkpoint_dir, ckpt_filename)
                 torch.save(
                     {
