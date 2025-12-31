@@ -48,7 +48,7 @@ temporal:
 # -------------------------------
 spatial:
   out_size: [512, 512]
-  vh_only: true
+  polarizations: ['VV', 'VH']
   return_y_long: false
 
 # -------------------------------

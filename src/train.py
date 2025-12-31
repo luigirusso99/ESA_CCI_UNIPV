@@ -15,6 +15,7 @@ from src.data.ram_builder import build_patch_dataset_in_ram
 from src.data.legend import load_legend
 from src.training.trainer import train
 
+
 # --------------------------------------------------
 # Device selection (CUDA > MPS > CPU)
 # --------------------------------------------------
@@ -32,6 +33,8 @@ def main():
     # LOAD CONFIGS
     # --------------------------------------------------
     dataset_cfg = load_config("configs/dataset.yaml")
+    polarizations = dataset_cfg["spatial"]["polarizations"]
+    pol_tag = "_".join(sorted(polarizations))
     regions = dataset_cfg["dataset"]["regions"]
     augment_cfg = dataset_cfg.get("augmentation", None)
     train_cfg = load_config("configs/training.yaml")
@@ -78,7 +81,7 @@ def main():
             t_len=dataset_cfg["temporal"]["t_len"],
             legend=legend,
             out_size=tuple(dataset_cfg["spatial"]["out_size"]),
-            vh_only=dataset_cfg["spatial"]["vh_only"],
+            polarizations=dataset_cfg["spatial"]["polarizations"],
             return_y_long=dataset_cfg["spatial"]["return_y_long"],
             patch_size=tuple(dataset_cfg["patching"]["patch_size"])
                 if dataset_cfg["patching"]["enabled"] else None,
@@ -95,7 +98,7 @@ def main():
             t_len=dataset_cfg["temporal"]["t_len"],
             legend=legend,
             out_size=tuple(dataset_cfg["spatial"]["out_size"]),
-            vh_only=dataset_cfg["spatial"]["vh_only"],
+            polarizations=dataset_cfg["spatial"]["polarizations"],
             return_y_long=dataset_cfg["spatial"]["return_y_long"],
             patch_size=tuple(dataset_cfg["patching"]["patch_size"])
                 if dataset_cfg["patching"]["enabled"] else None,
@@ -143,7 +146,7 @@ def main():
         # MODEL
         # --------------------------------------------------
         from src.models.swin_unetr import build_swin_unetr
-        in_channels = dataset_cfg["temporal"]["t_len"]
+        in_channels = dataset_cfg["temporal"]["t_len"] * len(dataset_cfg["spatial"]["polarizations"])
         out_channels = legend.num_classes
 
         model = build_swin_unetr(
@@ -237,8 +240,9 @@ def main():
         # --------------------------------------------------
         checkpoint_dir = None
         if train_cfg["checkpoint"]["enabled"]:
+            checkpoint_base = f"{train_cfg['checkpoint']['base_dir']}_{pol_tag}"
             checkpoint_dir = os.path.join(
-                train_cfg["checkpoint"]["base_dir"],
+                checkpoint_base,
                 region,
             )
             os.makedirs(checkpoint_dir, exist_ok=True)

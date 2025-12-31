@@ -20,7 +20,7 @@ class S1Dataset(Dataset):
         t_len: int,
         legend: Legend,
         out_size: Tuple[int, int] = (512, 512),
-        vh_only: bool = True,
+        polarizations: list = ("VH",),
         return_y_long: bool = False,
         patch_size: Tuple[int, int] = None,
         stride: int = None,
@@ -34,7 +34,7 @@ class S1Dataset(Dataset):
         self.t_len = t_len
         self.legend = legend
         self.out_size = out_size
-        self.vh_only = vh_only
+        self.polarizations = list(polarizations)
         self.return_y_long = return_y_long
         self.patch_size = patch_size
         self.stride = stride
@@ -70,21 +70,27 @@ class S1Dataset(Dataset):
 
     def _read_s1_series(self, paths) -> np.ndarray:
         series = []
+
         for p in paths:
-            s1, _ = read_raster(p)    
-            if s1.ndim == 3:
-                # utilizing VH pol.
-                s1_band = s1[0]
+            s1, _ = read_raster(p)  # (C,H,W) or (H,W)
+
+            if s1.ndim == 2:
+                bands = [s1]
             else:
-                s1_band = s1
+                bands = []
+                for i in range(len(self.polarizations)):
+                    bands.append(s1[i])
 
-            s1_band = norm_s1_values(s1_band)
-            s1_band = resize_nearest(s1_band, self.out_size)
-            s1_band = nan_to_zero(s1_band)
-            series.append(s1_band)
+            bands = np.stack(bands, axis=0)  # (P,H,W)
+            bands = norm_s1_values(bands)
+            bands = resize_nearest(bands, self.out_size)
+            bands = nan_to_zero(bands)
 
-        # (T, H, W)
-        return np.stack(series, axis=0)
+            series.append(bands)
+
+        series = np.stack(series, axis=0)   # (T,P,H,W)
+        T, P, H, W = series.shape
+        return series.reshape(T * P, H, W)  # (C,H,W)
 
     def _apply_augmentations(self, x: torch.Tensor, y: torch.Tensor):
         # x: (T,H,W), y: (H,W) or (1,H,W)
@@ -146,7 +152,7 @@ if __name__ == "__main__":
 
     # ---- DATASET ----
     base_path = dataset_cfg["dataset"]["base_path"]
-    region = dataset_cfg["dataset"]["region"]
+    region = dataset_cfg["dataset"]["regions"][0]
 
     region_root = os.path.join(base_path, region)
     root_s1 = os.path.join(region_root, "s1")
@@ -158,7 +164,7 @@ if __name__ == "__main__":
         t_len=dataset_cfg["temporal"]["t_len"],
         legend=legend,
         out_size=tuple(dataset_cfg["spatial"]["out_size"]),
-        vh_only=dataset_cfg["spatial"]["vh_only"],
+        polarizations=dataset_cfg["spatial"]["polarizations"],
         return_y_long=dataset_cfg["spatial"]["return_y_long"],
         patch_size=tuple(dataset_cfg["patching"]["patch_size"])
             if dataset_cfg["patching"]["enabled"] else None,

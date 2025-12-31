@@ -15,7 +15,7 @@ from src.utils.config import load_config
 from src.data.dataset import S1Dataset
 from src.data.legend import load_legend
 from src.models.swin_unetr import build_swin_unetr
-
+from src.training.utils.load_checkpoint import load_checkpoint
 
 # --------------------------------------------------
 # Device selection
@@ -41,7 +41,7 @@ def build_dataset(cfg, legend, region):
         t_len=cfg["temporal"]["t_len"],
         legend=legend,
         out_size=tuple(cfg["spatial"]["out_size"]),
-        vh_only=cfg["spatial"]["vh_only"],
+        polarizations=cfg["spatial"]["polarizations"],
         return_y_long=False,
         patch_size=None,
         stride=None,
@@ -53,7 +53,7 @@ def build_dataset(cfg, legend, region):
 # Model
 # --------------------------------------------------
 def build_model(train_cfg, dataset_cfg, legend, device):
-    in_channels = dataset_cfg["temporal"]["t_len"]
+    in_channels = dataset_cfg["temporal"]["t_len"] * len(dataset_cfg["spatial"]["polarizations"]),
 
     model = build_swin_unetr(
         img_size=tuple(dataset_cfg["spatial"]["out_size"]),
@@ -63,25 +63,6 @@ def build_model(train_cfg, dataset_cfg, legend, device):
         spatial_dims=2,
         device=device,
     )
-
-    return model
-
-
-def load_checkpoint(model, train_cfg, region, device):
-    ckpt_cfg = train_cfg["checkpoint"]
-
-    ckpt_path = os.path.join(
-        ckpt_cfg["base_dir"],
-        region,
-        ckpt_cfg["best_filename"],
-    )
-
-    if not os.path.exists(ckpt_path):
-        raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
-
-    state = torch.load(ckpt_path, map_location=device)
-    model.load_state_dict(state["model_state_dict"])
-    model.eval()
 
     return model
 
@@ -219,7 +200,7 @@ def main():
         loader = DataLoader(dataset, batch_size=1, shuffle=False)
 
         model = build_model(train_cfg, dataset_cfg, legend, device)
-        model = load_checkpoint(model, train_cfg, region, device)
+        model = load_checkpoint(model, train_cfg, dataset_cfg, region, device)
 
         out_dir = os.path.join("src/outputs/inference", region)
         tif_dir = os.path.join(out_dir, "tif")

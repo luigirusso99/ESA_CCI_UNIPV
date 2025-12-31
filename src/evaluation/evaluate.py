@@ -1,5 +1,6 @@
 # src/evaluation/evaluate.py
 
+import os
 import torch
 import numpy as np
 from tqdm import tqdm
@@ -20,8 +21,7 @@ from src.evaluation.io import (
     save_metrics,
 )
 
-from src.evaluation.utils import load_best_model
-
+from src.training.utils.load_checkpoint import load_checkpoint
 
 # --------------------------------------------------
 # Patch → Tile reconstruction
@@ -59,6 +59,12 @@ def run():
     regions = cfg_data["dataset"]["regions"]
     ignore_class_ids = train_cfg["loss"]["ignore_class_ids"]
 
+    pols = cfg_data["spatial"]["polarizations"]
+    if isinstance(pols, (list, tuple)):
+        pol_suffix = "_".join(pols)
+    else:
+        pol_suffix = str(pols)
+
     patch_size = tuple(cfg_data["patching"]["patch_size"])
     stride = cfg_data["patching"]["stride"]
 
@@ -74,7 +80,7 @@ def run():
             t_len=cfg_data["temporal"]["t_len"],
             legend=legend,
             out_size=tuple(cfg_data["spatial"]["out_size"]),
-            vh_only=cfg_data["spatial"]["vh_only"],
+            polarizations=cfg_data["spatial"]["polarizations"],
             return_y_long=True,
             patch_size=None,
             stride=None,
@@ -92,10 +98,34 @@ def run():
         # -----------------------------
         # Model
         # -----------------------------
-        model, device, _ = load_best_model(region)
-        model.eval()
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        out_dirs = prepare_output_dirs("src/evaluation/outputs", region)
+        from src.models.swin_unetr import build_swin_unetr
+
+        model = build_swin_unetr(
+            img_size=tuple(cfg_data["spatial"]["out_size"]),
+            in_channels = cfg_data["temporal"]["t_len"] * len(cfg_data["spatial"]["polarizations"]),
+            out_channels=legend.num_classes,
+            feature_size=48,
+            spatial_dims=2,
+            device=device,
+        )
+
+        model = load_checkpoint(
+            model=model,
+            cfg_data=cfg_data,
+            train_cfg=train_cfg,
+            region=region,
+            device=device,
+        )
+
+        # -----------------------------
+        # Output directories
+        # -----------------------------
+        out_dirs = prepare_output_dirs(
+            base_dir=f"src/outputs/evaluation_{pol_suffix}",
+            region=region,
+        )
 
         metrics_all = []
         y_true_all, y_pred_all = [], []
@@ -145,31 +175,32 @@ def run():
             # --- qualitative + tif ---
             sar_mean = x.squeeze(0).mean(0).cpu().numpy()
 
-            base = f"tile_{idx:04d}"
+            gt_path = dataset.pairs[idx][0]
+            tile_id = os.path.splitext(os.path.basename(gt_path))[0]
 
             save_qualitative_plot(
                 sar_mean,
                 pred_tile,
                 y,
-                f"{out_dirs['plots']}/{base}.png",
+                f"{out_dirs['plots']}/{tile_id}.png",
             )
 
             save_like_gt(
                 pred_tile,
-                dataset.pairs[idx][0],
-                f"{out_dirs['tif']}/{base}_pred.tif",
+                gt_path,
+                f"{out_dirs['tif']}/{tile_id}_pred.tif",
             )
 
             save_like_gt(
                 y,
-                dataset.pairs[idx][0],
-                f"{out_dirs['tif']}/{base}_gt.tif",
+                gt_path,
+                f"{out_dirs['tif']}/{tile_id}_gt.tif",
             )
 
             save_probs_like_gt(
                 probs_tile.cpu().numpy(),
-                dataset.pairs[idx][0],
-                f"{out_dirs['tif']}/{base}_probs.tif",
+                gt_path,
+                f"{out_dirs['tif']}/{tile_id}_probs.tif",
             )
 
         # -----------------------------
