@@ -27,6 +27,7 @@ class S1Dataset(Dataset):
         tile_split_path: str = None,
         split: str = "train",
         augmentation_cfg: dict = None,
+        pol_map: dict = None,
     ):
         self.pairs = build_pairs(root_s1, root_gt, t_len)
         self.gt_paths = [p[0] for p in self.pairs]
@@ -35,6 +36,17 @@ class S1Dataset(Dataset):
         self.legend = legend
         self.out_size = out_size
         self.polarizations = list(polarizations)
+
+        self.pol_map = pol_map or {"VH": 0, "VV": 1}
+
+        missing_pols = [pol for pol in self.polarizations if pol not in self.pol_map]
+        if missing_pols:
+            raise ValueError(f"Polarizations {missing_pols} not found in pol_map keys {list(self.pol_map.keys())}.")
+
+        for pol, idx in self.pol_map.items():
+            if not isinstance(idx, int) or idx < 0:
+                raise ValueError(f"Invalid band index for polarization '{pol}': {idx}. Must be int >= 0.")
+
         self.return_y_long = return_y_long
         self.patch_size = patch_size
         self.stride = stride
@@ -78,8 +90,9 @@ class S1Dataset(Dataset):
                 bands = [s1]
             else:
                 bands = []
-                for i in range(len(self.polarizations)):
-                    bands.append(s1[i])
+                for pol in self.polarizations:
+                    band_idx = self.pol_map[pol]
+                    bands.append(s1[band_idx])
 
             bands = np.stack(bands, axis=0)  # (P,H,W)
             bands = norm_s1_values(bands)

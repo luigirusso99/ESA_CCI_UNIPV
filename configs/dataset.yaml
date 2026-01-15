@@ -6,13 +6,8 @@
 # Dataset root and region
 # -------------------------------
 dataset:
-  base_path: "/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training" # path to training tiles
-  regions: ["amazonia", "africa", "siberia"]    
-
-# Expected structure:
-# <base_path>/<region>/
-#   ├── s1/
-#   └── ground_reference/
+  base_path: "/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training"
+  regions: ["amazonia", "africa", "siberia"]
 
 # -------------------------------
 # Derived data (tile-level)
@@ -48,7 +43,20 @@ temporal:
 # -------------------------------
 spatial:
   out_size: [512, 512]
-  polarizations: ['VV', 'VH']
+
+  # Polarizations to USE (ORDER MATTERS for channels)
+  # Example:
+  #   ['VH']        -> 28 channels
+  #   ['VV']        -> 28 channels
+  #   ['VH', 'VV']  -> 56 channels
+  polarizations: ['VH']
+
+  # Explicit polarization → band index mapping (0-based)
+  # Applied when reading each feature GeoTIFF
+  pol_map:
+    VH: 0
+    VV: 1
+
   return_y_long: false
 
 # -------------------------------
@@ -63,7 +71,7 @@ patching:
 # Data augmentation (applied in Dataset)
 # -------------------------------
 augmentation:
-  enabled: true # false if you do not want augmentations
+  enabled: true
   horizontal_flip: true
   vertical_flip: true
 

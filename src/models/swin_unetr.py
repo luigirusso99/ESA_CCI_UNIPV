@@ -35,3 +35,67 @@ def build_swin_unetr(
         model = model.to(device)
 
     return model
+
+def main():
+    # -----------------------------
+    # Config
+    # -----------------------------
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Using device: {device}")
+
+    batch_size = 2
+    t_len = 28          # temporal length (input channels)
+    n_classes = 11      # number of land cover classes
+    img_size = (256, 256)  # H, W (must be divisible by 32 for SwinUNETR)
+
+    # -----------------------------
+    # Build model
+    # -----------------------------
+    model = build_swin_unetr(
+        img_size=img_size,
+        in_channels=t_len,
+        out_channels=n_classes,
+        feature_size=48,
+        spatial_dims=2,
+        device=device,
+    )
+
+    model.eval()
+
+    # -----------------------------
+    # Dummy input
+    # Shape: (B, C, H, W)
+    # -----------------------------
+    x = torch.randn(
+        batch_size,
+        t_len,
+        img_size[0],
+        img_size[1],
+        device=device,
+    )
+
+    print("Input shape:", x.shape)
+
+    # -----------------------------
+    # Forward pass
+    # -----------------------------
+    with torch.no_grad():
+        y = model(x)
+
+    print("Output shape:", y.shape)
+
+    # -----------------------------
+    # Sanity checks
+    # -----------------------------
+    assert y.shape == (
+        batch_size,
+        n_classes,
+        img_size[0],
+        img_size[1],
+    ), "Output shape mismatch!"
+
+    print("Forward pass OK")
+
+
+if __name__ == "__main__":
+    main()

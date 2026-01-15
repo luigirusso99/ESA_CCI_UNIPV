@@ -32,20 +32,16 @@ def build_pairs(root_s1: str, root_gt: str, t_len: int) -> List[Tuple[str, List[
     return pairs
 
 if __name__ == "__main__":
-    import argparse
+    root_s1 = '/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training/amazonia/s1'
+    root_gt = '/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training/amazonia/ground_reference'
+    t_len = 28
+    n = 2
 
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--root_s1", type=str, required=True)
-    parser.add_argument("--root_gt", type=str, required=True)
-    parser.add_argument("--t_len", type=int, required=True)
-    parser.add_argument("--n", type=int, default=5, help="numero di tile da stampare")
-    args = parser.parse_args()
-
-    pairs = build_pairs(args.root_s1, args.root_gt, args.t_len)
+    pairs = build_pairs(root_s1, root_gt, t_len)
 
     print(f"\nTotale tile: {len(pairs)}\n")
 
-    for i, (gt, s1_list) in enumerate(pairs[: args.n]):
+    for i, (gt, s1_list) in enumerate(pairs[: n]):
         print(f"[{i}] GT:", os.path.basename(gt))
         for t, s1 in enumerate(s1_list):
             print(f"    t={t}: {os.path.basename(s1)}")

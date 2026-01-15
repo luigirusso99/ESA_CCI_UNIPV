@@ -1,4 +1,15 @@
 # src/tile_inference/main.py
+
+# NOTE:
+# This script assumes that all feature GeoTIFFs for the target tile have already been:
+#   - reprojected to the same UTM zone,
+#   - resampled to a 10 m pixel spacing,
+#   - aligned on an identical grid with size 10980 × 10980 pixels.
+#
+# If this preprocessing has not been performed yet, please run:
+#   "wgs_to_utm_reprojection_s2_V2.py"
+# on each feature GeoTIFF belonging to the target tile before launching tile inference.
+
 import os
 import torch
 
@@ -44,7 +55,7 @@ def main():
     model = build_swin_unetr(
         img_size=int(cfg["patching"]["patch_size"]),
         in_channels=int(cfg["n_channels"]),
-        out_channels=int(cfg["model"]["num_classes"]),
+        out_channels=legend.num_classes,
         feature_size=int(cfg["model"]["feature_size"]),
         spatial_dims=2,
         device=device,
