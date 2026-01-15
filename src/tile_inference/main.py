@@ -37,9 +37,11 @@ def main():
     # --------------------------------------------------
     # OUTPUT PATH (rigid structure)
     # --------------------------------------------------
+    out_base_dir = cfg['output']['base_dir']
     out_cfg = cfg["output"]
 
     out_dir = os.path.join(
+        out_base_dir,
         out_cfg["type"],
         str(out_cfg["year"]),
         out_cfg["area"],

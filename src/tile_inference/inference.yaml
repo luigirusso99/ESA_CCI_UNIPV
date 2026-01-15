@@ -80,7 +80,6 @@ normalization:
 # -----------------------------
 tile:
   feature_dir: src/tile_inference/test_tiles/utm/22MCT/features
-  output_dir:  src/tile_inference/test_tiles/utm/22MCT/inference/pred
 
 # -----------------------------
 # MODEL
@@ -109,7 +108,7 @@ output:
 
   # Logical identifiers (drive both path and JSON)
   type: static            # static | historical
-  year: 2019
-  area: Africa            # Africa | Amazon | Siberia
-  tile: 36NYP
+  year: 2021
+  area: Amazon            # Africa | Amazon | Siberia
+  tile: 22MCT
   source: S1              # S1 | ENVISAT | ERS
