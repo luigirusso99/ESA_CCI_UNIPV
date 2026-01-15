@@ -100,3 +100,16 @@ model:
     VH: 28
     VV: 28
     VH_VV: 56
+
+# -----------------------------
+# OUTPUT STRUCTURE 
+# -----------------------------
+output:
+  base_dir: src/tile_inference
+
+  # Logical identifiers (drive both path and JSON)
+  type: static            # static | historical
+  year: 2019
+  area: Africa            # Africa | Amazon | Siberia
+  tile: 36NYP
+  source: S1              # S1 | ENVISAT | ERS
