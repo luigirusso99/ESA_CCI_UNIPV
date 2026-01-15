@@ -28,7 +28,7 @@ def write_prediction_tile(
 
     print(f"[WRITER] Class prediction written to: {out_path}")
 
-def write_posteriors_tif(path, prob, reference_profile):
+def write_posteriors_tif(out_path, prob, reference_profile):
     """
     prob: (K, H, W)
     """
@@ -40,7 +40,7 @@ def write_posteriors_tif(path, prob, reference_profile):
         nodata=None,
     )
 
-    with rasterio.open(path, "w", **profile) as dst:
+    with rasterio.open(out_path, "w", **profile) as dst:
         for k in range(prob.shape[0]):
             dst.write(prob[k], k + 1)
 
