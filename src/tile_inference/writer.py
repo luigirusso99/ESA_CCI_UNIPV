@@ -2,6 +2,7 @@
 import os
 import rasterio
 import numpy as np
+import json 
 
 def write_prediction_tile(
     out_path: str,
@@ -27,34 +28,22 @@ def write_prediction_tile(
 
     print(f"[WRITER] Class prediction written to: {out_path}")
 
-
-def write_probability_tile(
-    out_path: str,
-    prob: np.ndarray,              # (K, H, W) float32
-    reference_profile: dict,
-):
+def write_posteriors_tif(path, prob, reference_profile):
     """
-    Write per-class probability maps to a multi-band GeoTIFF.
-
-    Each band corresponds to one class probability.
+    prob: (K, H, W)
     """
-
-    assert prob.ndim == 3, "prob must have shape (K, H, W)"
-
-    K, H, W = prob.shape
-
     profile = reference_profile.copy()
     profile.update(
-        count=K,
+        count=prob.shape[0],
         dtype=rasterio.float32,
         compress="lzw",
         nodata=None,
     )
 
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with rasterio.open(path, "w", **profile) as dst:
+        for k in range(prob.shape[0]):
+            dst.write(prob[k], k + 1)
 
-    with rasterio.open(out_path, "w", **profile) as dst:
-        for k in range(K):
-            dst.write(prob[k].astype(np.float32), k + 1)
-
-    print(f"[WRITER] Probability cube written to: {out_path}")
+def write_posteriors_json(path, meta: dict):
+    with open(path, "w") as f:
+        json.dump(meta, f, indent=2)

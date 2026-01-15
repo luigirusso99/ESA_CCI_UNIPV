@@ -1,5 +1,30 @@
 # src/tile_inference/config.py
 import yaml
+from pathlib import Path
+
+def build_output_paths(cfg: dict):
+    out = cfg["output"]
+
+    base = Path(out["base_dir"]) / \
+           out["type"] / \
+           str(out["year"]) / \
+           out["area"] / \
+           out["tile"] / \
+           out["source"]
+
+    base.mkdir(parents=True, exist_ok=True)
+
+    source = out["source"]
+    tile = out["tile"]
+    year = out["year"]
+
+    filenames = {
+        "classified_tif": f"{source}_{tile}_{year}_classified.tif",
+        "posteriors_tif": f"{source}_{tile}_{year}_posteriors.tif",
+        "posteriors_json": f"{source}_{tile}_{year}_posteriors.json",
+    }
+
+    return base, filenames
 
 def load_inference_config(path: str) -> dict:
     with open(path, "r") as f:

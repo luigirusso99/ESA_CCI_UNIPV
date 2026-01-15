@@ -1,24 +1,15 @@
 # src/tile_inference/main.py
-
-# NOTE:
-# This script assumes that all feature GeoTIFFs for the target tile have already been:
-#   - reprojected to the same UTM zone,
-#   - resampled to a 10 m pixel spacing,
-#   - aligned on an identical grid with size 10980 × 10980 pixels.
-#
-# If this preprocessing has not been performed yet, please run:
-#   "wgs_to_utm_reprojection_s2_V2.py"
-# on each feature GeoTIFF belonging to the target tile before launching tile inference.
-
 import os
 import torch
+import numpy as np
 
 from src.tile_inference.config import load_inference_config
 from src.tile_inference.window_reader import FeatureWindowReader
 from src.tile_inference.tile_inference_engine import run_sliding_window_inference
 from src.tile_inference.writer import (
     write_prediction_tile,
-    write_probability_tile,
+    write_posteriors_tif,
+    write_posteriors_json,
 )
 
 from src.data.legend import load_legend
@@ -43,8 +34,18 @@ def main():
 
     legend = load_legend("configs/legend.yaml")
 
-    feature_dir = cfg["tile"]["feature_dir"]
-    out_dir = cfg["tile"]["output_dir"]
+    # --------------------------------------------------
+    # OUTPUT PATH (rigid structure)
+    # --------------------------------------------------
+    out_cfg = cfg["output"]
+
+    out_dir = os.path.join(
+        out_cfg["type"],
+        str(out_cfg["year"]),
+        out_cfg["area"],
+        out_cfg["tile"],
+        out_cfg["source"],
+    )
     os.makedirs(out_dir, exist_ok=True)
 
     # --------------------------------------------------
@@ -68,14 +69,13 @@ def main():
     model.load_state_dict(
         state["model_state_dict"] if "model_state_dict" in state else state
     )
-
     model.to(device).eval()
 
     # --------------------------------------------------
     # FEATURE READER + INFERENCE
     # --------------------------------------------------
     with FeatureWindowReader(
-        feature_dir=feature_dir,
+        feature_dir=cfg["tile"]["feature_dir"],
         n_features=int(cfg["n_features"]),
     ) as reader:
 
@@ -94,27 +94,58 @@ def main():
             out_dir=out_dir,
         )
 
-        # --------------------------------------------------
-        # WRITE OUTPUTS
-        # --------------------------------------------------
-        pred_path = os.path.join(out_dir, "pred_classes.tif")
-        prob_path = os.path.join(out_dir, "probabilities.tif")
+    # --------------------------------------------------
+    # OUTPUT FILENAMES
+    # --------------------------------------------------
+    src = out_cfg["source"]
+    tile = out_cfg["tile"]
+    year = out_cfg["year"]
 
-        write_prediction_tile(
-            out_path=pred_path,
-            pred=pred,
-            reference_profile=reader.profile,
-        )
+    classified_name = f"{src}_{tile}_{year}_classified.tif"
+    posteriors_name = f"{src}_{tile}_{year}_posteriors.tif"
+    json_name = f"{src}_{tile}_{year}_posteriors.json"
 
-        write_probability_tile(
-            out_path=prob_path,
-            prob=prob,
-            reference_profile=reader.profile,
-        )
+    classified_path = os.path.join(out_dir, classified_name)
+    posteriors_path = os.path.join(out_dir, posteriors_name)
+    json_path = os.path.join(out_dir, json_name)
 
-        print("[DONE] Tile inference completed")
-        print(f"  → classes: {pred_path}")
-        print(f"  → probs:   {prob_path}")
+    # --------------------------------------------------
+    # WRITE OUTPUTS
+    # --------------------------------------------------
+    write_prediction_tile(
+        out_path=classified_path,
+        pred=pred,
+        reference_profile=reader.profile,
+    )
+
+    write_posteriors_tif(
+        out_path=posteriors_path,
+        prob=prob,
+        reference_profile=reader.profile,
+    )
+
+    # --------------------------------------------------
+    # POSTERIORS JSON
+    # --------------------------------------------------
+    present_classes = np.unique(pred).tolist()
+
+    json_meta = {
+        "year": year,
+        "area": out_cfg["area"],
+        "tile": tile,
+        "type": out_cfg["type"],
+        "source": src,
+        "file_name": posteriors_name,
+        "SAR_class": present_classes,
+        "channel_num": len(present_classes),
+    }
+
+    write_posteriors_json(json_path, json_meta)
+
+    print("[DONE] Tile inference completed")
+    print(f"  → classified : {classified_path}")
+    print(f"  → posteriors : {posteriors_path}")
+    print(f"  → json       : {json_path}")
 
 
 if __name__ == "__main__":
