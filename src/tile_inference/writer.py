@@ -41,11 +41,10 @@ def write_posteriors_tif(out_path, prob, reference_profile):
     profile.update(
         count=prob.shape[0],
         dtype=rasterio.float32,
-        compress="lzw",
         tiled=True,
         blockxsize=256,
         blockysize=256,
-        BIGTIFF="IF_NEEDED",
+        BIGTIFF="YES",
         nodata=None,
     )
 
