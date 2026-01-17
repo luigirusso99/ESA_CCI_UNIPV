@@ -30,19 +30,32 @@ def write_prediction_tile(
 
 def write_posteriors_tif(out_path, prob, reference_profile):
     """
-    prob: (K, H, W)
+    Write posterior probability maps to GeoTIFF.
+
+    Parameters
+    ----------
+    prob : np.ndarray
+        Array of shape (K, H, W) with float32 probabilities.
     """
     profile = reference_profile.copy()
     profile.update(
         count=prob.shape[0],
         dtype=rasterio.float32,
         compress="lzw",
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+        BIGTIFF="IF_NEEDED",
         nodata=None,
     )
 
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+
     with rasterio.open(out_path, "w", **profile) as dst:
         for k in range(prob.shape[0]):
-            dst.write(prob[k], k + 1)
+            dst.write(prob[k].astype(np.float32), k + 1)
+
+    print(f"[WRITER] Posteriors written to: {out_path}")
 
 def write_posteriors_json(path, meta: dict):
     with open(path, "w") as f:
