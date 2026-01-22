@@ -76,12 +76,6 @@ normalization:
   nan_to_zero: true
 
 # -----------------------------
-# TILE I/O
-# -----------------------------
-tile:
-  feature_dir: src/tile_inference/test_tiles/utm/22MCT/features
-
-# -----------------------------
 # MODEL
 # -----------------------------
 model:
@@ -104,7 +98,7 @@ model:
 # OUTPUT STRUCTURE 
 # -----------------------------
 output:
-  base_dir: src/tile_inference
+  base_dir: src/tile_inference/DL
 
   # Logical identifiers (drive both path and JSON)
   type: static            # static | historical
@@ -112,3 +106,9 @@ output:
   area: Amazon            # Africa | Amazon | Siberia
   tile: 22MCT
   source: S1              # S1 | ENVISAT | ERS
+
+# -----------------------------
+# TILE I/O
+# -----------------------------
+tile:
+  feature_dir: src/tile_inference/SAR_tiles/static/2021/Amazon/22MCT/S1/features/utm/22MCT/features # path to SAR input features: be sure to select it accordingly
