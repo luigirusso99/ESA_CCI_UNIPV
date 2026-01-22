@@ -28,33 +28,36 @@ def write_prediction_tile(
 
     print(f"[WRITER] Class prediction written to: {out_path}")
 
-def write_posteriors_tif(out_path, prob, reference_profile):
+def write_posteriors_uint8_tif(
+    out_path: str,
+    prob_u8: np.ndarray,          # (K, H, W) uint8
+    reference_profile: dict,
+):
     """
-    Write posterior probability maps to GeoTIFF.
+    Write posterior probability maps (uint8) to GeoTIFF.
+    Values are expected in [1,255], nodata=0.
+    """
 
-    Parameters
-    ----------
-    prob : np.ndarray
-        Array of shape (K, H, W) with float32 probabilities.
-    """
     profile = reference_profile.copy()
     profile.update(
-        count=prob.shape[0],
-        dtype=rasterio.float32,
+        count=prob_u8.shape[0],
+        dtype=rasterio.uint8,
+        nodata=0,
+        compress="deflate",
+        predictor=2,
         tiled=True,
-        blockxsize=256,
-        blockysize=256,
-        BIGTIFF="YES",
-        nodata=None,
+        blockxsize=512,
+        blockysize=512,
+        BIGTIFF="IF_NEEDED",
     )
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
     with rasterio.open(out_path, "w", **profile) as dst:
-        for k in range(prob.shape[0]):
-            dst.write(prob[k].astype(np.float32), k + 1)
+        for k in range(prob_u8.shape[0]):
+            dst.write(prob_u8[k], k + 1)
 
-    print(f"[WRITER] Posteriors written to: {out_path}")
+    print(f"[WRITER] Posteriors (uint8) written to: {out_path}")
 
 def write_posteriors_json(path, meta: dict):
     with open(path, "w") as f:

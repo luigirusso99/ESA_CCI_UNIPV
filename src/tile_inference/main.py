@@ -8,8 +8,11 @@ from src.tile_inference.window_reader import FeatureWindowReader
 from src.tile_inference.tile_inference_engine import run_sliding_window_inference
 from src.tile_inference.writer import (
     write_prediction_tile,
-    write_posteriors_tif,
+    write_posteriors_uint8_tif,
     write_posteriors_json,
+)
+from src.tile_inference.rescale_probabilities_to_uint8 import (
+    rescale_probabilities_to_uint8
 )
 
 from src.data.legend import load_legend
@@ -96,6 +99,14 @@ def main():
             out_dir=out_dir,
         )
 
+        # --------------------------------------------------
+        # RESCALE POSTERIORS TO UINT8 (FINAL DELIVERABLE, IN-MEMORY)
+        # --------------------------------------------------
+        prob_u8 = rescale_probabilities_to_uint8(prob)
+
+        # Free float probabilities to reduce memory footprint
+        del prob
+
     # --------------------------------------------------
     # OUTPUT FILENAMES
     # --------------------------------------------------
@@ -120,16 +131,18 @@ def main():
         reference_profile=reader.profile,
     )
 
-    write_posteriors_tif(
+    write_posteriors_uint8_tif(
         out_path=posteriors_path,
-        prob=prob,
+        prob_u8=prob_u8,
         reference_profile=reader.profile,
     )
 
     # --------------------------------------------------
     # POSTERIORS JSON
     # --------------------------------------------------
-    present_classes = np.unique(pred).tolist()
+    # The posteriors contain one band per class in the legend,
+    # regardless of their presence in the final argmax map
+    all_classes = list(range(legend.num_classes))
 
     json_meta = {
         "year": year,
@@ -138,8 +151,8 @@ def main():
         "type": out_cfg["type"],
         "source": src,
         "file_name": posteriors_name,
-        "SAR_class": present_classes,
-        "channel_num": len(present_classes),
+        "SAR_class": all_classes,
+        "channel_num": legend.num_classes,
     }
 
     write_posteriors_json(json_path, json_meta)
