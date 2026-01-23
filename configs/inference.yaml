@@ -100,22 +100,3 @@ model:
     VH: 28
     VV: 28
     VH_VV: 56
-
-# =====================================================
-# BACKWARD-COMPATIBILITY ALIASES
-# =====================================================
-# **DEPRECATED – do not use in new code**
-polarization_mode: ${data.polarization_mode}
-pol_map: ${data.pol_map}
-band_mapping: ${data.band_mapping}
-n_features: ${data.n_features}
-tile: ${data.tile}
-normalization: ${preprocessing.normalization}
-
-output_legacy:
-  base_dir: ${output.base_dir}
-  type: ${output.identifiers.type}
-  year: ${output.identifiers.year}
-  area: ${output.identifiers.area}
-  tile: ${output.identifiers.tile}
-  source: ${output.identifiers.source}
