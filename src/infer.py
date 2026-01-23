@@ -1,267 +1,187 @@
-# src/infer.py
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 
+"""
+pipeline.py
+
+Unified pipeline for:
+1) SAR tile inference with Deep Learning
+2) Merging DL posteriors with external water products
+   - seasonality
+   - no seasonality
+
+The pipeline is driven by inference.yaml with optional CLI overrides.
+"""
+
+import argparse
+import copy
 import os
-import json
-import torch
-import numpy as np
-import matplotlib.pyplot as plt
-import rasterio
-import cv2
+import sys
+import subprocess
 
-from torch.utils.data import DataLoader
-from sklearn.metrics import confusion_matrix
-
-from src.utils.config import load_config
-from src.data.dataset import S1Dataset
-from src.data.legend import load_legend
-from src.models.swin_unetr import build_swin_unetr
-from src.training.utils.load_checkpoint import load_checkpoint
-
-# --------------------------------------------------
-# Device selection
-# --------------------------------------------------
-def get_device(cfg):
-    if cfg["device"]["prefer_cuda"] and torch.cuda.is_available():
-        return torch.device("cuda")
-    if cfg["device"]["prefer_mps"] and torch.backends.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
+from src.tile_inference.config import load_inference_config
 
 
 # --------------------------------------------------
-# Dataset
+# CLI
 # --------------------------------------------------
-def build_dataset(cfg, legend, region):
-    base_path = cfg["dataset"]["base_path"]
-    region_root = os.path.join(base_path, region)
+def parse_args():
+    p = argparse.ArgumentParser(
+        description="Run DL tile inference and merge posteriors with water products"
+    )
 
-    return S1Dataset(
-        root_s1=os.path.join(region_root, "s1"),
-        root_gt=os.path.join(region_root, "ground_reference"),
-        t_len=cfg["temporal"]["t_len"],
-        legend=legend,
-        out_size=tuple(cfg["spatial"]["out_size"]),
-        polarizations=cfg["spatial"]["polarizations"],
-        return_y_long=False,
-        patch_size=None,
-        stride=None,
-        augmentation_cfg={"enabled": False},
+    # --- Optional overrides (fallback to YAML) ---
+    p.add_argument("--feature-dir", type=str, help="Path to SAR feature directory")
+    p.add_argument("--output-base-dir", type=str, help="Base output directory")
+
+    p.add_argument("--type", type=str, choices=["static", "historical"])
+    p.add_argument("--year", type=int)
+    p.add_argument("--area", type=str)
+    p.add_argument("--tile", type=str)
+    p.add_argument("--source", type=str)
+
+    # --- Execution switches ---
+    p.add_argument("--run-seasonality", action="store_true", help="Run seasonality merging")
+    p.add_argument("--run-no-seasonality", action="store_true", help="Run no-seasonality merging")
+
+    # --- Config ---
+    p.add_argument(
+        "-c", "--config",
+        default="configs/inference.yaml",
+        help="Inference YAML config (default: inference.yaml)"
+    )
+
+    return p.parse_args()
+
+
+# --------------------------------------------------
+# Config override helper
+# --------------------------------------------------
+def override_cfg(cfg: dict, args) -> dict:
+    cfg = copy.deepcopy(cfg)
+
+    # Tile / input
+    if args.feature_dir:
+        cfg["tile"]["feature_dir"] = args.feature_dir
+
+    # Output structure
+    if args.output_base_dir:
+        cfg["output"]["base_dir"] = args.output_base_dir
+    if args.type:
+        cfg["output"]["type"] = args.type
+    if args.year:
+        cfg["output"]["year"] = args.year
+    if args.area:
+        cfg["output"]["area"] = args.area
+    if args.tile:
+        cfg["output"]["tile"] = args.tile
+    if args.source:
+        cfg["output"]["source"] = args.source
+
+    return cfg
+
+
+# --------------------------------------------------
+# Paths
+# --------------------------------------------------
+def build_base_output_dir(cfg: dict) -> str:
+    o = cfg["output"]
+    return os.path.join(
+        o["base_dir"],
+        o["type"],
+        str(o["year"]),
+        o["area"],
+        o["tile"],
+        o["source"],
     )
 
 
-# --------------------------------------------------
-# Model
-# --------------------------------------------------
-def build_model(train_cfg, dataset_cfg, legend, device):
-    in_channels = dataset_cfg["temporal"]["t_len"] * len(dataset_cfg["spatial"]["polarizations"]),
+def build_intermediate_dir(base_out: str) -> str:
+    return os.path.join(base_out, "_intermediate")
 
-    model = build_swin_unetr(
-        img_size=tuple(dataset_cfg["spatial"]["out_size"]),
-        in_channels=in_channels,
-        out_channels=legend.num_classes,
-        feature_size=48,
-        spatial_dims=2,
-        device=device,
-    )
-
-    return model
 
 # --------------------------------------------------
-# Utilities
+# DL inference (wrapper)
 # --------------------------------------------------
-def mask_ignore(gt: np.ndarray, ignore_ids):
+def run_dl_inference(cfg: dict, intermediate_dir: str):
+    os.makedirs(intermediate_dir, exist_ok=True)
+
+    # Force DL outputs to intermediate dir
+    cfg = copy.deepcopy(cfg)
+    cfg["output"]["base_dir"] = intermediate_dir
+
+    print("[PIPELINE] Running DL inference...")
+    from src.tile_inference.main import main as dl_main
+
+    outputs = dl_main(cfg_override=cfg)
+
+    return outputs
+
+# --------------------------------------------------
+# Merging
+# --------------------------------------------------
+def run_merging(
+    mode: str,
+    dl_outputs: dict,
+    cfg: dict,
+    base_out: str,
+):
     """
-    gt: numpy array (H, W)
-    ignore_ids: list of class ids to ignore
+    mode: 'seasonality' | 'no_seasonality'
     """
-    mask = np.zeros_like(gt, dtype=bool)
-    for cid in ignore_ids:
-        mask |= (gt == cid)
-    return mask
+    water_cfg = cfg["water"][mode]
+    merge_cfg = water_cfg["merge_config"]
 
+    out_dir = os.path.join(base_out, mode)
+    os.makedirs(out_dir, exist_ok=True)
 
-def compute_metrics(pred: np.ndarray, gt: np.ndarray, ignore_ids):
-    # Masking driven ONLY by ground truth and ignore_ids
-    ignore_mask = mask_ignore(gt, ignore_ids)
-    valid = ~ignore_mask
+    print(f"[PIPELINE] Running merging ({mode})...")
 
-    if valid.sum() == 0:
-        return {"OA": 0.0, "F1_macro": 0.0, "Kappa": 0.0}
+    cmd = [
+        sys.executable,
+        "-m", "src.tile_merging.merge_posteriors_DL_final",
+        "-i", dl_outputs["posteriors"],
+        "-ci", dl_outputs["classified"],
+        "-j", dl_outputs["json"],
+        "-o", out_dir,
+        "-c", merge_cfg,
+    ]
 
-    pred_v = pred[valid].flatten()
-    gt_v = gt[valid].flatten()
-
-    cm = confusion_matrix(gt_v, pred_v)
-    oa = np.trace(cm) / np.sum(cm)
-
-    f1s = []
-    for i in range(cm.shape[0]):
-        tp = cm[i, i]
-        fp = cm[:, i].sum() - tp
-        fn = cm[i, :].sum() - tp
-        denom = 2 * tp + fp + fn
-        f1s.append(0.0 if denom == 0 else (2 * tp) / denom)
-
-    pe = np.sum(cm.sum(0) * cm.sum(1)) / (np.sum(cm) ** 2)
-    kappa = (oa - pe) / (1 - pe + 1e-8)
-
-    return {
-        "OA": float(oa),
-        "F1_macro": float(np.mean(f1s)),
-        "Kappa": float(kappa),
-    }
-
-
-def save_like_gt(arr, gt_path, out_path, dtype):
-    with rasterio.open(gt_path) as src:
-        meta = src.meta.copy()
-
-    resized = cv2.resize(
-        arr.astype(dtype),
-        (meta["width"], meta["height"]),
-        interpolation=cv2.INTER_NEAREST,
-    )
-
-    meta.update(count=1, dtype=dtype)
-
-    with rasterio.open(out_path, "w", **meta) as dst:
-        dst.write(resized, 1)
-
-
-def save_probs_like_gt(probs, gt_path, out_path):
-    with rasterio.open(gt_path) as src:
-        meta = src.meta.copy()
-
-    C, H, W = probs.shape
-    out = np.zeros((C, meta["height"], meta["width"]), dtype=np.float32)
-
-    for c in range(C):
-        out[c] = cv2.resize(
-            probs[c],
-            (meta["width"], meta["height"]),
-            interpolation=cv2.INTER_NEAREST,
-        )
-
-    meta.update(count=C, dtype="float32")
-
-    with rasterio.open(out_path, "w", **meta) as dst:
-        for c in range(C):
-            dst.write(out[c], c + 1)
-
-
-# --------------------------------------------------
-# Colormap
-# --------------------------------------------------
-ESA_CCI_COLORS = {
-    0: (0, 0, 0),
-    1: (0, 100, 0),
-    2: (85, 107, 47),
-    3: (124, 252, 0),
-    4: (255, 255, 0),
-    5: (0, 255, 255),
-    6: (154, 205, 50),
-    7: (210, 180, 140),
-    8: (220, 20, 60),
-    9: (0, 0, 255),
-    10: (240, 248, 255),
-}
-
-
-def colorize(mask):
-    rgb = np.zeros((*mask.shape, 3), dtype=np.uint8)
-    for k, v in ESA_CCI_COLORS.items():
-        rgb[mask == k] = v
-    return rgb
+    subprocess.run(cmd, check=True)
 
 
 # --------------------------------------------------
 # MAIN
 # --------------------------------------------------
 def main():
+    args = parse_args()
 
-    dataset_cfg = load_config("configs/dataset.yaml")
-    train_cfg = load_config("configs/training.yaml")
-    legend = load_legend("configs/legend.yaml")
+    # --- Load config ---
+    cfg = load_inference_config(args.config)
 
-    regions = dataset_cfg["dataset"]["regions"]
-    ignore_ids = train_cfg["loss"]["ignore_class_ids"]
+    # --- Override with CLI ---
+    cfg = override_cfg(cfg, args)
 
-    device = get_device(train_cfg)
-    print(f"Using device: {device}")
+    # --- Output dirs ---
+    base_out = build_base_output_dir(cfg)
+    intermediate_dir = build_intermediate_dir(base_out)
 
-    for region in regions:
-        print(f"[INFERENCE] {region}")
+    # --- DL inference ---
+    dl_outputs = run_dl_inference(cfg, intermediate_dir)
 
-        dataset = build_dataset(dataset_cfg, legend, region)
-        if len(dataset) == 0:
-            print(f"[WARNING] Dataset for region {region} is empty. Skipping.")
-            continue
+    # --- Decide modes ---
+    run_seas = args.run_seasonality or cfg["water"]["seasonality"]["enabled"]
+    run_no_seas = args.run_no_seasonality or cfg["water"]["no_seasonality"]["enabled"]
 
-        loader = DataLoader(dataset, batch_size=1, shuffle=False)
+    # --- Merging ---
+    if run_seas:
+        run_merging("seasonality", dl_outputs, cfg, base_out)
 
-        model = build_model(train_cfg, dataset_cfg, legend, device)
-        model = load_checkpoint(model, train_cfg, dataset_cfg, region, device)
+    if run_no_seas:
+        run_merging("no_seasonality", dl_outputs, cfg, base_out)
 
-        out_dir = os.path.join("src/outputs/inference", region)
-        tif_dir = os.path.join(out_dir, "tif")
-        plots_dir = os.path.join(out_dir, "plots")
-
-        os.makedirs(out_dir, exist_ok=True)
-        os.makedirs(tif_dir, exist_ok=True)
-        os.makedirs(plots_dir, exist_ok=True)
-
-        metrics_all = []
-
-        with torch.inference_mode():
-            for i, (X, y) in enumerate(loader):
-                X = X.to(device)
-                y = y.squeeze().long()
-
-                logits = model(X)
-                probs = torch.softmax(logits, dim=1).squeeze().cpu().numpy()
-                pred = torch.argmax(logits, dim=1).squeeze().cpu()
-
-                # Metrics: mask all ignored classes from GT
-                # Visualization: mask only water GT pixels in prediction
-                WATER_ID = 9
-                pred_vis = pred.clone()
-                pred_vis[y == WATER_ID] = 0
-
-                metrics_all.append(
-                    compute_metrics(pred.numpy(), y.numpy(), ignore_ids)
-                )
-
-                fig, ax = plt.subplots(1, 3, figsize=(12, 4))
-                ax[0].imshow(X.squeeze().mean(0).cpu(), cmap="gray")
-                ax[1].imshow(colorize(pred_vis.numpy()))
-                ax[2].imshow(colorize(y.numpy()))
-                for a in ax:
-                    a.axis("off")
-
-                plt.savefig(os.path.join(plots_dir, f"tile_{i:04d}.png"), dpi=200, bbox_inches="tight")
-                plt.close()
-
-                base = os.path.splitext(os.path.basename(dataset.gt_paths[i]))[0]
-
-                save_like_gt(pred.numpy(), dataset.gt_paths[i],
-                             os.path.join(tif_dir, f"{base}_pred.tif"), "uint8")
-                save_like_gt(y.numpy(), dataset.gt_paths[i],
-                             os.path.join(tif_dir, f"{base}_gt.tif"), "uint8")
-                save_probs_like_gt(probs, dataset.gt_paths[i],
-                                   os.path.join(tif_dir, f"{base}_probs.tif"))
-
-        if len(metrics_all) == 0:
-            print(f"[WARNING] No metrics computed for region {region}, skipping metrics.json write.")
-        else:
-            metrics_mean = {
-                k: float(np.mean([m[k] for m in metrics_all]))
-                for k in metrics_all[0]
-            }
-
-            with open(os.path.join(out_dir, "metrics.json"), "w") as f:
-                json.dump(metrics_mean, f, indent=2)
-
-        print(f"[DONE] {region}")
+    print("\n[PIPELINE] DONE")
+    print(f"Base output directory: {base_out}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,120 @@
+# =====================================================
+# TILE INFERENCE & MERGING CONFIGURATION
+# ESA CCI UNIPV
+# =====================================================
+
+# =====================================================
+# RUNTIME / EXECUTION
+# =====================================================
+runtime:
+  device: auto        # auto | cpu | cuda | mps
+  num_workers: 4
+  seed: 42
+
+# =====================================================
+# DATA / INPUT
+# =====================================================
+data:
+  # -----------------------------
+  # POLARIZATION MODE (LOGICAL)
+  # -----------------------------
+  # Options:
+  #   - "VH"      -> use VH only        (n_channels = 28)
+  #   - "VV"      -> use VV only        (n_channels = 28)
+  #   - "VH_VV"   -> use both VH and VV (n_channels = 56)
+  polarization_mode: VH
+
+  # Explicit band mapping per feature GeoTIFF (0-based)
+  pol_map:
+    VH: 0
+    VV: 1
+
+  # Polarizations used per mode
+  band_mapping:
+    VH:    ["VH"]
+    VV:    ["VV"]
+    VH_VV: ["VH", "VV"]
+
+  # Temporal stack
+  n_features: 28
+
+  # Tile input
+  tile:
+    feature_dir: src/tile_inference/SAR_tiles/static/2021/Amazon/22MCT/S1/features/utm/22MCT/features
+
+# =====================================================
+# PATCHING / INFERENCE STRATEGY
+# =====================================================
+patching:
+  patch_size: 512        # must be divisible by 32
+  stride: 384            # < patch_size enables overlap
+  batch_size: 8
+
+# =====================================================
+# PREPROCESSING
+# =====================================================
+preprocessing:
+  normalization:
+    enabled: true
+    nan_to_zero: true
+
+# =====================================================
+# MODEL
+# =====================================================
+model:
+  num_classes: 11
+  feature_size: 48
+
+  checkpoints:
+    VH:    src/checkpoints_VH/amazonia/best_model.pt
+    VV:    src/checkpoints_VV/amazonia/best_model.pt
+    VH_VV: src/checkpoints_VH_VV/amazonia/best_model.pt
+
+  expected_channels:
+    VH: 28
+    VV: 28
+    VH_VV: 56
+
+# =====================================================
+# OUTPUT STRUCTURE
+# =====================================================
+output:
+  base_dir: src/tile_inference/DL
+
+  identifiers:
+    type: static            # static | historical
+    year: 2021
+    area: Amazon            # Africa | Amazon | Siberia
+    tile: 22MCT
+    source: S1              # S1 | ENVISAT | ERS
+
+# =====================================================
+# WATER MERGING (OPTIONAL, USED BY pipeline.py)
+# =====================================================
+water:
+  seasonality:
+    enabled: true
+    merge_config: src/tile_inference/RF_water/static/2021/Amazon/22MCT/S1/water_seasonality_input/merge_config.json
+
+  no_seasonality:
+    enabled: false
+    merge_config: src/tile_inference/RF_water/static/2021/Amazon/22MCT/S1/water_no_seasonality_input/merge_config_no_seasonality.json
+
+# =====================================================
+# BACKWARD-COMPATIBILITY ALIASES
+# (do not remove – used by existing code paths)
+# =====================================================
+polarization_mode: ${data.polarization_mode}
+pol_map: ${data.pol_map}
+band_mapping: ${data.band_mapping}
+n_features: ${data.n_features}
+tile: ${data.tile}
+normalization: ${preprocessing.normalization}
+
+output_legacy:
+  base_dir: ${output.base_dir}
+  type: ${output.identifiers.type}
+  year: ${output.identifiers.year}
+  area: ${output.identifiers.area}
+  tile: ${output.identifiers.tile}
+  source: ${output.identifiers.source}

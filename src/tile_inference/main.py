@@ -26,12 +26,15 @@ def get_device():
     return torch.device("cpu")
 
 
-def main():
+def main(cfg_override: dict | None = None):
 
     # --------------------------------------------------
     # CONFIG & DEVICE
     # --------------------------------------------------
-    cfg = load_inference_config("src/tile_inference/inference.yaml")
+    if cfg_override is None:
+        cfg = load_inference_config("src/tile_inference/inference.yaml")
+    else:
+        cfg = cfg_override
     device = get_device()
     print(f"[MAIN] Device: {device}")
 
@@ -161,6 +164,13 @@ def main():
     print(f"  → classified : {classified_path}")
     print(f"  → posteriors : {posteriors_path}")
     print(f"  → json       : {json_path}")
+
+    return {
+        "classified": classified_path,
+        "posteriors": posteriors_path,
+        "json": json_path,
+        "out_dir": out_dir,
+    }
 
 
 if __name__ == "__main__":
