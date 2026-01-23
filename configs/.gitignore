@@ -42,9 +42,6 @@ src/checkpoints/
 checkpoints/
 src/evaluation/outputs/
 outputs/
-src/tile_inference/DL/
-src/tile_inference/RF_water/
-src/tile_merging/
 
 # ==============================
 # Tile splits / stats (generated)
