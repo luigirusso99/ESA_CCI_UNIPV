@@ -62,6 +62,17 @@ def parse_args():
         help="Inference YAML config (default: inference.yaml)"
     )
 
+    p.add_argument(
+        "--seasonality-config",
+        type=str,
+        help="Path to merge_config.json for seasonality merging (overrides YAML)"
+    )
+    p.add_argument(
+        "--no-seasonality-config",
+        type=str,
+        help="Path to merge_config.json for no-seasonality merging (overrides YAML)"
+    )
+
     return p.parse_args()
 
 
@@ -73,7 +84,7 @@ def override_cfg(cfg: dict, args) -> dict:
 
     # Tile / input
     if args.feature_dir:
-        cfg["tile"]["feature_dir"] = args.feature_dir
+        cfg["data"]["tile"]["feature_dir"] = args.feature_dir
 
     # Polarization override
     if args.polarization:
@@ -92,15 +103,20 @@ def override_cfg(cfg: dict, args) -> dict:
     if args.output_base_dir:
         cfg["output"]["base_dir"] = args.output_base_dir
     if args.type:
-        cfg["output"]["type"] = args.type
+        cfg["output"]["identifiers"]["type"] = args.type
     if args.year:
-        cfg["output"]["year"] = args.year
+        cfg["output"]["identifiers"]["year"] = args.year
     if args.area:
-        cfg["output"]["area"] = args.area
+        cfg["output"]["identifiers"]["area"] = args.area
     if args.tile:
-        cfg["output"]["tile"] = args.tile
+        cfg["output"]["identifiers"]["tile"] = args.tile
     if args.source:
-        cfg["output"]["source"] = args.source
+        cfg["output"]["identifiers"]["source"] = args.source
+
+    if args.seasonality_config:
+        cfg["water"]["seasonality"]["merge_config"] = args.seasonality_config
+    if args.no_seasonality_config:
+        cfg["water"]["no_seasonality"]["merge_config"] = args.no_seasonality_config
 
     return cfg
 
@@ -112,11 +128,11 @@ def build_base_output_dir(cfg: dict) -> str:
     o = cfg["output"]
     return os.path.join(
         o["base_dir"],
-        o["type"],
-        str(o["year"]),
-        o["area"],
-        o["tile"],
-        o["source"],
+        o["identifiers"]["type"],
+        str(o["identifiers"]["year"]),
+        o["identifiers"]["area"],
+        o["identifiers"]["tile"],
+        o["identifiers"]["source"],
     )
 
 
