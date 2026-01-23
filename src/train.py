@@ -267,7 +267,7 @@ def main():
         # --------------------------------------------------
         checkpoint_dir = None
         if train_cfg["checkpoint"]["enabled"]:
-            checkpoint_base = f"{train_cfg['checkpoint']['base_dir']}_{pol_tag}"
+            checkpoint_base = f"{train_cfg['checkpoint']['base_dir']}"
             checkpoint_dir = os.path.join(
                 checkpoint_base,
                 region,

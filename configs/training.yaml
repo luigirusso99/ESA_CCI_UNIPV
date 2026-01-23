@@ -11,7 +11,7 @@ training:
 
 loss:
   ignore_class_ids: [0, 9] #ignore nodata and water pixels
-  use_class_weights: true
+  use_class_weights: false
 
 optimizer:
   learning_rate: 0.0001
