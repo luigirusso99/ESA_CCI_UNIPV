@@ -199,6 +199,29 @@ def main():
     # --- Load config ---
     cfg = load_inference_config(args.config)
 
+    # --------------------------------------------------
+    # BACKWARD-COMPATIBILITY ALIASES (required by legacy loaders)
+    # --------------------------------------------------
+    if "data" in cfg:
+        cfg["polarization_mode"] = cfg["data"].get("polarization_mode")
+        cfg["pol_map"] = cfg["data"].get("pol_map")
+        cfg["band_mapping"] = cfg["data"].get("band_mapping")
+        cfg["n_features"] = cfg["data"].get("n_features")
+        cfg["tile"] = cfg["data"].get("tile")
+
+    if "preprocessing" in cfg:
+        cfg["normalization"] = cfg["preprocessing"].get("normalization")
+
+    if "output" in cfg and "identifiers" in cfg["output"]:
+        cfg["output_legacy"] = {
+            "base_dir": cfg["output"].get("base_dir"),
+            "type": cfg["output"]["identifiers"].get("type"),
+            "year": cfg["output"]["identifiers"].get("year"),
+            "area": cfg["output"]["identifiers"].get("area"),
+            "tile": cfg["output"]["identifiers"].get("tile"),
+            "source": cfg["output"]["identifiers"].get("source"),
+        }
+
     # --- Override with CLI ---
     cfg = override_cfg(cfg, args)
 
