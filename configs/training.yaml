@@ -31,6 +31,6 @@ early_stopping:
 
 checkpoint:
   enabled: true
-  base_dir: "src/checkpoints"
+  base_dir: "/home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints"
   save_best: true
   best_filename: "best_model.pt"
