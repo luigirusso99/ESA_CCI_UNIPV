@@ -32,6 +32,17 @@ def parse_args():
 
     # --- Optional overrides (fallback to YAML) ---
     p.add_argument("--feature-dir", type=str, help="Path to SAR feature directory")
+    p.add_argument(
+        "--polarization",
+        type=str,
+        choices=["VH", "VV", "VH_VV"],
+        help="Polarization mode to use (overrides data.polarization_mode in YAML)"
+    )
+    p.add_argument(
+        "--checkpoint",
+        type=str,
+        help="Path to model checkpoint to use (overrides model.checkpoints[polarization])"
+    )
     p.add_argument("--output-base-dir", type=str, help="Base output directory")
 
     p.add_argument("--type", type=str, choices=["static", "historical"])
@@ -63,6 +74,19 @@ def override_cfg(cfg: dict, args) -> dict:
     # Tile / input
     if args.feature_dir:
         cfg["tile"]["feature_dir"] = args.feature_dir
+
+    # Polarization override
+    if args.polarization:
+        cfg["data"]["polarization_mode"] = args.polarization
+
+    # Model checkpoint override
+    if args.checkpoint:
+        pol = cfg["data"]["polarization_mode"]
+        if "model" not in cfg:
+            raise KeyError("Missing 'model' section in config")
+        if "checkpoints" not in cfg["model"]:
+            raise KeyError("Missing 'model.checkpoints' section in config")
+        cfg["model"]["checkpoints"][pol] = args.checkpoint
 
     # Output structure
     if args.output_base_dir:

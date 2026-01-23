@@ -40,14 +40,14 @@ data:
 
   # Tile input
   tile:
-    feature_dir: src/tile_inference/SAR_tiles/static/2021/Amazon/22MCT/S1/features/utm/22MCT/features
+    feature_dir: path/to/sar/input_features
 
 # =====================================================
 # OUTPUT STRUCTURE
 # =====================================================
 # This block defines the final output directory structure
 output:
-  base_dir: src/tile_inference/DL
+  base_dir: path/to/base_dir_output
 
   identifiers:
     type: static            # static | historical
@@ -62,11 +62,11 @@ output:
 water:
   seasonality:
     enabled: true
-    merge_config: src/tile_inference/RF_water/static/2021/Amazon/22MCT/S1/water_seasonality_input/merge_config.json
+    merge_config: path/to/water_seasonality_input/merge_config.json
 
   no_seasonality:
     enabled: false
-    merge_config: src/tile_inference/RF_water/static/2021/Amazon/22MCT/S1/water_no_seasonality_input/merge_config_no_seasonality.json
+    merge_config: path/to/water_no_seasonality_input/merge_config_no_seasonality.json
 
 # =====================================================
 # PATCHING / INFERENCE STRATEGY
@@ -92,9 +92,9 @@ model:
   feature_size: 48
 
   checkpoints:
-    VH:    src/checkpoints_VH/amazonia/best_model.pt
-    VV:    src/checkpoints_VV/amazonia/best_model.pt
-    VH_VV: src/checkpoints_VH_VV/amazonia/best_model.pt
+    VH:    path/to/checkpoint_VH/region/best_model.pt
+    VV:    path/to/checkpoint_VH/region/best_model.pt
+    VH_VV: path/to/checkpoint_VH/region/best_model.pt
 
   expected_channels:
     VH: 28
