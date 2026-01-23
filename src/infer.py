@@ -18,6 +18,7 @@ import copy
 import os
 import sys
 import subprocess
+import shutil
 
 from src.tile_inference.config import load_inference_config
 
@@ -242,12 +243,19 @@ def main():
     run_seas = args.run_seasonality or cfg["water"]["seasonality"]["enabled"]
     run_no_seas = args.run_no_seasonality or cfg["water"]["no_seasonality"]["enabled"]
 
-    # --- Merging ---
+        # --- Merging ---
     if run_seas:
         run_merging("seasonality", dl_outputs, cfg, base_out)
 
     if run_no_seas:
         run_merging("no_seasonality", dl_outputs, cfg, base_out)
+
+    # --------------------------------------------------
+    # CLEANUP INTERMEDIATE FILES
+    # --------------------------------------------------
+    if os.path.isdir(intermediate_dir):
+        print(f"[PIPELINE] Cleaning intermediate directory: {intermediate_dir}")
+        shutil.rmtree(intermediate_dir)
 
     print("\n[PIPELINE] DONE")
     print(f"Base output directory: {base_out}")
