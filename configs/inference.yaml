@@ -1,5 +1,4 @@
-# =====================================================
-# TILE INFERENCE & MERGING CONFIGURATION
+# TILE INFERENCE + WATER MERGING PIPELINE CONFIGURATION
 # ESA CCI UNIPV
 # =====================================================
 
@@ -14,6 +13,7 @@ runtime:
 # =====================================================
 # DATA / INPUT
 # =====================================================
+# Consumed by main.py (DL inference)
 data:
   # -----------------------------
   # POLARIZATION MODE (LOGICAL)
@@ -41,6 +41,32 @@ data:
   # Tile input
   tile:
     feature_dir: src/tile_inference/SAR_tiles/static/2021/Amazon/22MCT/S1/features/utm/22MCT/features
+
+# =====================================================
+# OUTPUT STRUCTURE
+# =====================================================
+# This block defines the final output directory structure
+output:
+  base_dir: src/tile_inference/DL
+
+  identifiers:
+    type: static            # static | historical
+    year: 2021
+    area: Amazon            # Africa | Amazon | Siberia
+    tile: 22MCT
+    source: S1              # S1 | ENVISAT | ERS
+
+# =====================================================
+# WATER MERGING (OPTIONAL, USED BY pipeline.py)
+# =====================================================
+water:
+  seasonality:
+    enabled: true
+    merge_config: src/tile_inference/RF_water/static/2021/Amazon/22MCT/S1/water_seasonality_input/merge_config.json
+
+  no_seasonality:
+    enabled: false
+    merge_config: src/tile_inference/RF_water/static/2021/Amazon/22MCT/S1/water_no_seasonality_input/merge_config_no_seasonality.json
 
 # =====================================================
 # PATCHING / INFERENCE STRATEGY
@@ -76,34 +102,9 @@ model:
     VH_VV: 56
 
 # =====================================================
-# OUTPUT STRUCTURE
-# =====================================================
-output:
-  base_dir: src/tile_inference/DL
-
-  identifiers:
-    type: static            # static | historical
-    year: 2021
-    area: Amazon            # Africa | Amazon | Siberia
-    tile: 22MCT
-    source: S1              # S1 | ENVISAT | ERS
-
-# =====================================================
-# WATER MERGING (OPTIONAL, USED BY pipeline.py)
-# =====================================================
-water:
-  seasonality:
-    enabled: true
-    merge_config: src/tile_inference/RF_water/static/2021/Amazon/22MCT/S1/water_seasonality_input/merge_config.json
-
-  no_seasonality:
-    enabled: false
-    merge_config: src/tile_inference/RF_water/static/2021/Amazon/22MCT/S1/water_no_seasonality_input/merge_config_no_seasonality.json
-
-# =====================================================
 # BACKWARD-COMPATIBILITY ALIASES
-# (do not remove – used by existing code paths)
 # =====================================================
+# **DEPRECATED – do not use in new code**
 polarization_mode: ${data.polarization_mode}
 pol_map: ${data.pol_map}
 band_mapping: ${data.band_mapping}
