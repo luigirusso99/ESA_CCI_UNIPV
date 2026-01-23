@@ -229,6 +229,12 @@ def main():
     base_out = build_base_output_dir(cfg)
     intermediate_dir = build_intermediate_dir(base_out)
 
+    print("\n[DEBUG] FINAL CONFIG USED FOR DL INFERENCE")
+    print(f"  polarization_mode : {cfg['data']['polarization_mode']}")
+    print(f"  feature_dir       : {cfg['data']['tile']['feature_dir']}")
+    print(f"  checkpoint        : {cfg['model']['checkpoints'][cfg['data']['polarization_mode']]}")
+    print(f"  output_base_dir   : {cfg['output']['base_dir']}")
+
     # --- DL inference ---
     dl_outputs = run_dl_inference(cfg, intermediate_dir)
 

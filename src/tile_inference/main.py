@@ -70,8 +70,15 @@ def main(cfg_override: dict | None = None):
         device=device,
     )
 
-    ckpt = cfg["model"]["checkpoint"]
-    print(f"[MAIN] Loading checkpoint: {ckpt}")
+    pol = cfg["polarization_mode"]
+    ckpt = cfg["model"]["checkpoints"][pol]
+
+    print(f"[MAIN] Loading checkpoint ({pol}): {ckpt}")
+
+    if not os.path.isfile(ckpt):
+        raise FileNotFoundError(
+            f"Checkpoint not found for polarization {pol}: {ckpt}"
+        )
 
     state = torch.load(ckpt, map_location=device)
     model.load_state_dict(
@@ -83,8 +90,8 @@ def main(cfg_override: dict | None = None):
     # FEATURE READER + INFERENCE
     # --------------------------------------------------
     with FeatureWindowReader(
-        feature_dir=cfg["tile"]["feature_dir"],
-        n_features=int(cfg["n_features"]),
+        feature_dir=cfg["data"]["tile"]["feature_dir"],
+        n_features=int(cfg["data"]["n_features"]),
     ) as reader:
 
         print(f"[MAIN] Tile size: {reader.H} x {reader.W}")
