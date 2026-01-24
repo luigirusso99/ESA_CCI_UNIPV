@@ -1,3 +1,24 @@
+import argparse
+# --------------------------------------------------
+# Argument parsing for CLI overrides
+# --------------------------------------------------
+def parse_args():
+    parser = argparse.ArgumentParser(description="Train Swin-UNETR model for ESA CCI LC mapping")
+    parser.add_argument(
+        "--base-path",
+        type=str,
+        default=None,
+        help="Override dataset.base_path from configs/dataset.yaml"
+    )
+    parser.add_argument(
+        "--regions",
+        type=str,
+        nargs="+",
+        choices=["amazonia", "africa", "siberia"],
+        default=None,
+        help="Override dataset.regions from configs/dataset.yaml (one or more regions)"
+    )
+    return parser.parse_args()
 # src/train.py
 
 import torch
@@ -28,11 +49,17 @@ def get_device(cfg):
 
 
 def main():
+    args = parse_args()
 
     # --------------------------------------------------
     # LOAD CONFIGS
     # --------------------------------------------------
     dataset_cfg = load_config("configs/dataset.yaml")
+    # CLI overrides for base_path and regions
+    if args.base_path is not None:
+        dataset_cfg["dataset"]["base_path"] = args.base_path
+    if args.regions is not None:
+        dataset_cfg["dataset"]["regions"] = args.regions
     polarizations = dataset_cfg["spatial"]["polarizations"]
     pol_tag = "_".join(sorted(polarizations))
     regions = dataset_cfg["dataset"]["regions"]
@@ -240,7 +267,7 @@ def main():
         # --------------------------------------------------
         checkpoint_dir = None
         if train_cfg["checkpoint"]["enabled"]:
-            checkpoint_base = f"{train_cfg['checkpoint']['base_dir']}_{pol_tag}"
+            checkpoint_base = f"{train_cfg['checkpoint']['base_dir']}"
             checkpoint_dir = os.path.join(
                 checkpoint_base,
                 region,

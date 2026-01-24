@@ -11,7 +11,7 @@ training:
 
 loss:
   ignore_class_ids: [0, 9] #ignore nodata and water pixels
-  use_class_weights: true
+  use_class_weights: false
 
 optimizer:
   learning_rate: 0.0001
@@ -31,6 +31,6 @@ early_stopping:
 
 checkpoint:
   enabled: true
-  base_dir: "src/checkpoints"
+  base_dir: "/home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints"
   save_best: true
   best_filename: "best_model.pt"
