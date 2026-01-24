@@ -58,3 +58,11 @@ temp/
 # macOS artifacts (global)
 # ==============================
 **/.DS_Store
+
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Python bytecode in subfolders
+**/__pycache__/

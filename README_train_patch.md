@@ -1,24 +1,32 @@
-ESA CCI UNIPV – Land Cover Mapping (SAR DL)
+# ESA CCI UNIPV – Land Cover Mapping (SAR DL)
 
-This repository contains the full pipeline for training and inference of a deep learning land cover classifier based on Sentinel-1 SAR features, developed in the context of the ESA CCI HRLC Phase 2 project.
+This repository contains the full pipeline for **training and inference** of a deep learning land cover classifier based on **Sentinel-1 SAR features**, developed in the context of the **ESA CCI HRLC Phase 2** project.
 
-The core components are:
-	•	dataset indexing and loading
-	•	deep learning training
-	•	tile-based inference
-	•	post-processing and merging (e.g. water contribution)
+## Core Components
 
-1. Training Dataset Structure
+- Dataset indexing and loading  
+- Deep learning training  
+- Tile-based inference  
+- Post-processing and merging (e.g. water contribution)
 
-The training dataset must follow a strict directory and naming convention.
+---
+
+## 1. Training Dataset Structure
+
+The training dataset must follow a **strict directory and naming convention**.
+
 Each training sample is composed of:
-	•	1 Ground Truth (GT) raster
-	•	28 SAR feature rasters (temporal stack)
 
-There is exactly 1 GT for every group of 28 SAR features.
+- **1 Ground Truth (GT) raster**
+- **28 SAR feature rasters** (temporal stack)
 
-1.1 Root Structure
+➡️ There is **exactly one GT for every group of 28 SAR features**.
 
+---
+
+### 1.1 Root Structure
+
+```text
 dataset/
 └── <region>/
     ├── s1_features/
@@ -28,24 +36,31 @@ dataset/
     └── gt/
         ├── <tile_id>_GT_<row>_<col>.tif
         └── ...
+```
 
 Where:
-	•	<region> ∈ {amazonia, africa, siberia}
-	•	<tile_id> is the Sentinel-2 tile ID (e.g. 20KQD)
-	•	<row>_<col> identify the spatial patch inside the tile
-	•	<stat> ∈ {SI, LEE, MAX, MIN, MAXMIN, MEAN, MEDIAN}
-	•	Dates define the temporal sequence
 
-2. Example: One Training Sample
+- `<region>` ∈ `{amazonia, africa, siberia}`
+- `<tile_id>` is the Sentinel-2 tile ID (e.g. `20KQD`)
+- `<row>_<col>` identify the spatial patch inside the tile
+- `<stat>` ∈ `{SI, LEE, MAX, MIN, MAXMIN, MEAN, MEDIAN}`
+- Dates define the **temporal sequence**
 
-Below is a real example of how a single training sample is organized.
+---
 
-Ground Truth:
+## 2. Example: One Training Sample
 
-GT: 20KQD_GT_17_17.tif
+Below is a **real example** of how a single training sample is organized.
 
-Corresponding 28 SAR Features:
+### Ground Truth
 
+```text
+20KQD_GT_17_17.tif
+```
+
+### Corresponding 28 SAR Features
+
+```text
 t=0:  20KQD_20210101_SI_17_17.tif
 t=1:  20KQD_20210102_LEE_17_17.tif
 t=2:  20KQD_20210103_MAX_17_17.tif
@@ -77,76 +92,102 @@ t=24: 20KQD_20210404_MIN_17_17.tif
 t=25: 20KQD_20210405_MAXMIN_17_17.tif
 t=26: 20KQD_20210406_MEAN_17_17.tif
 t=27: 20KQD_20210407_MEDIAN_17_17.tif
+```
 
-The ordering of the 28 features is fixed and mandatory.
+⚠️ **The ordering of the 28 features is fixed and mandatory.**
 
-3. Dataset Indexing
+---
 
-Before training, the dataset is automatically indexed to verify consistency:
+## 3. Dataset Indexing
 
+Before training, the dataset must be indexed to verify consistency:
+
+```bash
 python -m src.data.indexing
+```
 
 This script:
-	•	scans all regions
-	•	matches GT ↔ SAR features
-	•	checks that each GT has exactly 28 features
-	•	prints a summary like:
 
+- Scans all regions  
+- Matches **GT ↔ SAR features**
+- Checks that **each GT has exactly 28 features**
+- Prints a summary like:
+
+```text
 Totale tile: 96
 [0] GT: 20KQD_GT_17_17.tif
     t=0: ...
-    ...
+```
 
-If indexing fails, training must not be launched.
+❗ If indexing fails, **training must not be launched**.
 
-4. Configuration Files
+---
 
-All default configurations are stored in configs/.
+## 4. Configuration Files
+
+All default configurations are stored in `configs/`.
 
 Main files:
-	•	training.yaml → model, optimizer, epochs, batch size
-	•	dataset.yaml → dataset structure and defaults
-	•	legend.yaml → land cover classes and codes
 
-If no CLI parameters are provided, defaults from these YAML files are used.
+- `training.yaml` → model, optimizer, epochs, batch size
+- `dataset.yaml` → dataset structure and defaults
+- `legend.yaml` → land cover classes and codes
 
-5. Training Script (train.py)
+If no CLI parameters are provided, **defaults from these YAML files are used**.
 
-5.1 Supported CLI Arguments
+---
 
-The training script supports overriding only the main dataset parameters via CLI:
+## 5. Training Script (`train.py`)
 
+### 5.1 Supported CLI Arguments
+
+The training script allows overriding **only the main dataset parameters**:
+
+```yaml
 dataset:
   base_path: "/path/to/training/dataset"
   regions: ["amazonia", "africa", "siberia"]
+```
 
-5.2 Example Training Command:
+### 5.2 Example Training Command
 
-ython -m src.train \
+```bash
+python -m src.train \
   --base-path /Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training \
   --regions siberia
+```
 
 If not specified:
-	•	dataset_base_path is read from configs/dataset.yaml
-	•	all regions listed in the YAML are used
 
-6. Key Assumptions (IMPORTANT)
-	•	All rasters must be aligned, with same CRS and resolution (preferably UTM in meters and 10 m of pixel size) and size
-	•	Features and GT must be pixel-aligned
-	•	One GT ↔ exactly 28 SAR features
-	•	Naming convention is not optional
+- `dataset.base_path` is read from `configs/dataset.yaml`
+- All regions listed in the YAML are used
 
-7. Common Pitfalls
+---
 
-❌ Missing one feature → indexing fails
-❌ Different CRS between GT and features → wrong training
-❌ Wrong ordering of temporal features → invalid learning
-❌ Mixing regions in the same folder → undefined behavior
+## 6. Key Assumptions (IMPORTANT)
 
-8. Recommended Workflow
-	1.	Prepare dataset following the exact structure
-	2.	Run dataset indexing
-	3.	Inspect indexing output
-	4.	Configure training.yaml if needed
-	5.	Launch train.py
-	6.	Monitor logs and checkpoints
+- All rasters must be **aligned**  
+  (same CRS, resolution, size — preferably UTM, 10 m)
+- Features and GT must be **pixel-aligned**
+- **One GT ↔ exactly 28 SAR features**
+- Naming convention is **not optional**
+
+---
+
+## 7. Common Pitfalls
+
+❌ Missing one feature → indexing fails  
+❌ Different CRS between GT and features → wrong training  
+❌ Wrong temporal ordering → invalid learning  
+❌ Mixing regions in the same folder → undefined behavior  
+
+---
+
+## 8. Recommended Workflow
+
+1. Prepare dataset following the exact structure  
+2. Run dataset indexing  
+3. Inspect indexing output  
+4. Configure `training.yaml` if needed  
+5. Launch `train.py`  
+6. Monitor logs and checkpoints  
