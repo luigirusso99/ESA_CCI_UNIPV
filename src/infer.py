@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+pipeline.py
+
+Unified pipeline for:
+1) SAR tile inference with Deep Learning
+2) Merging DL posteriors with external water products
+   - seasonality
+   - no seasonality
+
+The pipeline is driven by inference.yaml with optional CLI overrides.
+"""
+
+import argparse
+import copy
+import os
+import sys
+import subprocess
+import shutil
+
+from src.tile_inference.config import load_inference_config
+
+
+# --------------------------------------------------
+# CLI
+# --------------------------------------------------
+def parse_args():
+    p = argparse.ArgumentParser(
+        description="Run DL tile inference and merge posteriors with water products"
+    )
+
+    # --- Optional overrides (fallback to YAML) ---
+    p.add_argument("--feature-dir", type=str, help="Path to SAR feature directory")
+    p.add_argument(
+        "--polarization",
+        type=str,
+        choices=["VH", "VV", "VH_VV"],
+        help="Polarization mode to use (overrides data.polarization_mode in YAML)"
+    )
+    p.add_argument(
+        "--checkpoint",
+        type=str,
+        help="Path to model checkpoint to use (overrides model.checkpoints[polarization])"
+    )
+    p.add_argument("--output-base-dir", type=str, help="Base output directory")
+
+    p.add_argument("--type", type=str, choices=["static", "historical"])
+    p.add_argument("--year", type=int)
+    p.add_argument("--area", type=str)
+    p.add_argument("--tile", type=str)
+    p.add_argument("--source", type=str)
+
+    # --- Execution switches ---
+    p.add_argument("--run-seasonality", action="store_true", help="Run seasonality merging")
+    p.add_argument("--run-no-seasonality", action="store_true", help="Run no-seasonality merging")
+
+    # --- Config ---
+    p.add_argument(
+        "-c", "--config",
+        default="configs/inference.yaml",
+        help="Inference YAML config (default: inference.yaml)"
+    )
+
+    p.add_argument(
+        "--seasonality-config",
+        type=str,
+        help="Path to merge_config.json for seasonality merging (overrides YAML)"
+    )
+    p.add_argument(
+        "--no-seasonality-config",
+        type=str,
+        help="Path to merge_config.json for no-seasonality merging (overrides YAML)"
+    )
+
+    return p.parse_args()
+
+
+# --------------------------------------------------
+# Config override helper
+# --------------------------------------------------
+def override_cfg(cfg: dict, args) -> dict:
+    cfg = copy.deepcopy(cfg)
+
+    # Tile / input
+    if args.feature_dir:
+        cfg["data"]["tile"]["feature_dir"] = args.feature_dir
+
+    # Polarization override
+    if args.polarization:
+        cfg["data"]["polarization_mode"] = args.polarization
+
+    # Model checkpoint override
+    if args.checkpoint:
+        pol = cfg["data"]["polarization_mode"]
+        if "model" not in cfg:
+            raise KeyError("Missing 'model' section in config")
+        if "checkpoints" not in cfg["model"]:
+            raise KeyError("Missing 'model.checkpoints' section in config")
+        cfg["model"]["checkpoints"][pol] = args.checkpoint
+
+    # Output structure
+    if args.output_base_dir:
+        cfg["output"]["base_dir"] = args.output_base_dir
+    if args.type:
+        cfg["output"]["identifiers"]["type"] = args.type
+    if args.year:
+        cfg["output"]["identifiers"]["year"] = args.year
+    if args.area:
+        cfg["output"]["identifiers"]["area"] = args.area
+    if args.tile:
+        cfg["output"]["identifiers"]["tile"] = args.tile
+    if args.source:
+        cfg["output"]["identifiers"]["source"] = args.source
+
+    if args.seasonality_config:
+        cfg["water"]["seasonality"]["merge_config"] = args.seasonality_config
+    if args.no_seasonality_config:
+        cfg["water"]["no_seasonality"]["merge_config"] = args.no_seasonality_config
+
+    return cfg
+
+
+# --------------------------------------------------
+# Paths
+# --------------------------------------------------
+def build_base_output_dir(cfg: dict) -> str:
+    o = cfg["output"]
+    return os.path.join(
+        o["base_dir"],
+        o["identifiers"]["type"],
+        str(o["identifiers"]["year"]),
+        o["identifiers"]["area"],
+        o["identifiers"]["tile"],
+        o["identifiers"]["source"],
+    )
+
+
+def build_intermediate_dir(base_out: str) -> str:
+    return os.path.join(base_out, "_intermediate")
+
+
+# --------------------------------------------------
+# DL inference (wrapper)
+# --------------------------------------------------
+def run_dl_inference(cfg: dict, intermediate_dir: str):
+    os.makedirs(intermediate_dir, exist_ok=True)
+
+    # Force DL outputs to intermediate dir
+    cfg = copy.deepcopy(cfg)
+    cfg["output"]["base_dir"] = intermediate_dir
+
+    print("[PIPELINE] Running DL inference...")
+    from src.tile_inference.main import main as dl_main
+
+    outputs = dl_main(cfg_override=cfg)
+
+    return outputs
+
+# --------------------------------------------------
+# Merging
+# --------------------------------------------------
+def run_merging(
+    mode: str,
+    dl_outputs: dict,
+    cfg: dict,
+    base_out: str,
+):
+    """
+    mode: 'seasonality' | 'no_seasonality'
+    """
+    water_cfg = cfg["water"][mode]
+    merge_cfg = water_cfg["merge_config"]
+
+    out_dir = os.path.join(base_out, mode)
+    os.makedirs(out_dir, exist_ok=True)
+
+    print(f"[PIPELINE] Running merging ({mode})...")
+
+    cmd = [
+        sys.executable,
+        "-m", "src.tile_merging.merge_posteriors_DL_final",
+        "-i", dl_outputs["posteriors"],
+        "-ci", dl_outputs["classified"],
+        "-j", dl_outputs["json"],
+        "-o", out_dir,
+        "-c", merge_cfg,
+    ]
+
+    subprocess.run(cmd, check=True)
+
+
+# --------------------------------------------------
+# MAIN
+# --------------------------------------------------
+def main():
+    args = parse_args()
+
+    # --- Load config ---
+    cfg = load_inference_config(args.config)
+
+    # --------------------------------------------------
+    # BACKWARD-COMPATIBILITY ALIASES (required by legacy loaders)
+    # --------------------------------------------------
+    if "data" in cfg:
+        cfg["polarization_mode"] = cfg["data"].get("polarization_mode")
+        cfg["pol_map"] = cfg["data"].get("pol_map")
+        cfg["band_mapping"] = cfg["data"].get("band_mapping")
+        cfg["n_features"] = cfg["data"].get("n_features")
+        cfg["tile"] = cfg["data"].get("tile")
+
+    if "preprocessing" in cfg:
+        cfg["normalization"] = cfg["preprocessing"].get("normalization")
+
+    if "output" in cfg and "identifiers" in cfg["output"]:
+        cfg["output_legacy"] = {
+            "base_dir": cfg["output"].get("base_dir"),
+            "type": cfg["output"]["identifiers"].get("type"),
+            "year": cfg["output"]["identifiers"].get("year"),
+            "area": cfg["output"]["identifiers"].get("area"),
+            "tile": cfg["output"]["identifiers"].get("tile"),
+            "source": cfg["output"]["identifiers"].get("source"),
+        }
+
+    # --- Override with CLI ---
+    cfg = override_cfg(cfg, args)
+
+    # --- Output dirs ---
+    base_out = build_base_output_dir(cfg)
+    intermediate_dir = build_intermediate_dir(base_out)
+
+    print("\n[DEBUG] FINAL CONFIG USED FOR DL INFERENCE")
+    print(f"  polarization_mode : {cfg['data']['polarization_mode']}")
+    print(f"  feature_dir       : {cfg['data']['tile']['feature_dir']}")
+    print(f"  checkpoint        : {cfg['model']['checkpoints'][cfg['data']['polarization_mode']]}")
+    print(f"  output_base_dir   : {cfg['output']['base_dir']}")
+
+    # --- DL inference ---
+    dl_outputs = run_dl_inference(cfg, intermediate_dir)
+
+    # --- Decide modes ---
+    run_seas = args.run_seasonality or cfg["water"]["seasonality"]["enabled"]
+    run_no_seas = args.run_no_seasonality or cfg["water"]["no_seasonality"]["enabled"]
+
+        # --- Merging ---
+    if run_seas:
+        run_merging("seasonality", dl_outputs, cfg, base_out)
+
+    if run_no_seas:
+        run_merging("no_seasonality", dl_outputs, cfg, base_out)
+
+    # --------------------------------------------------
+    # CLEANUP INTERMEDIATE FILES
+    # --------------------------------------------------
+    if os.path.isdir(intermediate_dir):
+        print(f"[PIPELINE] Cleaning intermediate directory: {intermediate_dir}")
+        shutil.rmtree(intermediate_dir)
+
+    print("\n[PIPELINE] DONE")
+    print(f"Base output directory: {base_out}")
+
+
+if __name__ == "__main__":
+    main()

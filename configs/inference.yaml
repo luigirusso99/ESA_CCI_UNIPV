@@ -1,114 +1,102 @@
-# =====================================================
-# TILE INFERENCE CONFIGURATION
+# TILE INFERENCE + WATER MERGING PIPELINE CONFIGURATION
 # ESA CCI UNIPV
 # =====================================================
 
-# -----------------------------
-# POLARIZATION MODE (LOGICAL)
-# -----------------------------
-# Determines which polarizations are used at inference time.
-#
-# Options:
-#   - "VH"      -> use VH only        (n_channels = 28)
-#   - "VV"      -> use VV only        (n_channels = 28)
-#   - "VH_VV"   -> use both VH and VV (n_channels = 56)
-#
-polarization_mode: VH
+# =====================================================
+# RUNTIME / EXECUTION
+# =====================================================
+runtime:
+  device: auto        # auto | cpu | cuda | mps
+  num_workers: 4
+  seed: 42
 
-# -----------------------------
-# POLARIZATION → BAND MAPPING
-# -----------------------------
-# Explicit and SAFE mapping between polarization name
-# and band index in each feature GeoTIFF.
-#
-# NOTE:
-# - Indices are 0-based here
-# - rasterio internally uses (band_index + 1)
-#
-pol_map:
-  VH: 0
-  VV: 1
+# =====================================================
+# DATA / INPUT
+# =====================================================
+# Consumed by main.py (DL inference)
+data:
+  # -----------------------------
+  # POLARIZATION MODE (LOGICAL)
+  # -----------------------------
+  # Options:
+  #   - "VH"      -> use VH only        (n_channels = 28)
+  #   - "VV"      -> use VV only        (n_channels = 28)
+  #   - "VH_VV"   -> use both VH and VV (n_channels = 56)
+  polarization_mode: VH
 
-# -----------------------------
-# BAND SELECTION PER MODE
-# -----------------------------
-# Defines which polarizations are used for each mode.
-# This is resolved at runtime into band indices.
-#
-band_mapping:
-  VH:    ["VH"]
-  VV:    ["VV"]
-  VH_VV: ["VH", "VV"]
+  # Explicit band mapping per feature GeoTIFF (0-based)
+  pol_map:
+    VH: 0
+    VV: 1
 
-# -----------------------------
-# FEATURES (TEMPORAL STACK)
-# -----------------------------
-# Number of feature files (time steps)
-#
-n_features: 28
+  # Polarizations used per mode
+  band_mapping:
+    VH:    ["VH"]
+    VV:    ["VV"]
+    VH_VV: ["VH", "VV"]
 
-# -----------------------------
+  # Temporal stack
+  n_features: 28
+
+  # Tile input
+  tile:
+    feature_dir: path/to/sar/input_features
+
+# =====================================================
+# OUTPUT STRUCTURE
+# =====================================================
+# This block defines the final output directory structure
+output:
+  base_dir: path/to/base_dir_output
+
+  identifiers:
+    type: static            # static | historical
+    year: 2021
+    area: Amazon            # Africa | Amazon | Siberia
+    tile: 22MCT
+    source: S1              # S1 | ENVISAT | ERS
+
+# =====================================================
+# WATER MERGING (OPTIONAL, USED BY pipeline.py)
+# =====================================================
+water:
+  seasonality:
+    enabled: true
+    merge_config: path/to/water_seasonality_input/merge_config.json
+
+  no_seasonality:
+    enabled: false
+    merge_config: path/to/water_no_seasonality_input/merge_config_no_seasonality.json
+
+# =====================================================
 # PATCHING / INFERENCE STRATEGY
-# -----------------------------
-# patch_size:
-#   - inference patch size
-#   - MUST be divisible by 32 (SwinUNETR constraint)
-#
-# stride:
-#   - < patch_size enables overlap
-#   - = patch_size means no overlap
-#
-# batch_size:
-#   - number of patches inferred together on GPU
-#   - increase for speed if VRAM allows
-#
+# =====================================================
 patching:
-  patch_size: 512
-  stride: 384          # overlap enabled
-  batch_size: 8        # GPU-friendly batching
+  patch_size: 512        # must be divisible by 32
+  stride: 384            # < patch_size enables overlap
+  batch_size: 8
 
-
-# -----------------------------
+# =====================================================
 # PREPROCESSING
-# -----------------------------
-normalization:
-  enabled: true
-  nan_to_zero: true
+# =====================================================
+preprocessing:
+  normalization:
+    enabled: true
+    nan_to_zero: true
 
-# -----------------------------
+# =====================================================
 # MODEL
-# -----------------------------
+# =====================================================
 model:
   num_classes: 11
   feature_size: 48
 
-  # One checkpoint per polarization setup
   checkpoints:
-    VH:    src/checkpoints_VH/amazonia/best_model.pt
-    VV:    src/checkpoints_VV/amazonia/best_model.pt
-    VH_VV: src/checkpoints_VH_VV/amazonia/best_model.pt
+    VH:    path/to/checkpoint_VH/region/best_model.pt
+    VV:    path/to/checkpoint_VH/region/best_model.pt
+    VH_VV: path/to/checkpoint_VH/region/best_model.pt
 
-  # Strong sanity check
   expected_channels:
     VH: 28
     VV: 28
     VH_VV: 56
-
-# -----------------------------
-# OUTPUT STRUCTURE 
-# -----------------------------
-output:
-  base_dir: src/tile_inference/DL
-
-  # Logical identifiers (drive both path and JSON)
-  type: static            # static | historical
-  year: 2021
-  area: Amazon            # Africa | Amazon | Siberia
-  tile: 22MCT
-  source: S1              # S1 | ENVISAT | ERS
-
-# -----------------------------
-# TILE I/O
-# -----------------------------
-tile:
-  feature_dir: src/tile_inference/SAR_tiles/static/2021/Amazon/22MCT/S1/features/utm/22MCT/features # path to SAR input features: be sure to select it accordingly
