@@ -1,0 +1,114 @@
+# =====================================================
+# TILE INFERENCE CONFIGURATION
+# ESA CCI UNIPV
+# =====================================================
+
+# -----------------------------
+# POLARIZATION MODE (LOGICAL)
+# -----------------------------
+# Determines which polarizations are used at inference time.
+#
+# Options:
+#   - "VH"      -> use VH only        (n_channels = 28)
+#   - "VV"      -> use VV only        (n_channels = 28)
+#   - "VH_VV"   -> use both VH and VV (n_channels = 56)
+#
+polarization_mode: VH
+
+# -----------------------------
+# POLARIZATION → BAND MAPPING
+# -----------------------------
+# Explicit and SAFE mapping between polarization name
+# and band index in each feature GeoTIFF.
+#
+# NOTE:
+# - Indices are 0-based here
+# - rasterio internally uses (band_index + 1)
+#
+pol_map:
+  VH: 0
+  VV: 1
+
+# -----------------------------
+# BAND SELECTION PER MODE
+# -----------------------------
+# Defines which polarizations are used for each mode.
+# This is resolved at runtime into band indices.
+#
+band_mapping:
+  VH:    ["VH"]
+  VV:    ["VV"]
+  VH_VV: ["VH", "VV"]
+
+# -----------------------------
+# FEATURES (TEMPORAL STACK)
+# -----------------------------
+# Number of feature files (time steps)
+#
+n_features: 28
+
+# -----------------------------
+# PATCHING / INFERENCE STRATEGY
+# -----------------------------
+# patch_size:
+#   - inference patch size
+#   - MUST be divisible by 32 (SwinUNETR constraint)
+#
+# stride:
+#   - < patch_size enables overlap
+#   - = patch_size means no overlap
+#
+# batch_size:
+#   - number of patches inferred together on GPU
+#   - increase for speed if VRAM allows
+#
+patching:
+  patch_size: 512
+  stride: 384          # overlap enabled
+  batch_size: 8        # GPU-friendly batching
+
+
+# -----------------------------
+# PREPROCESSING
+# -----------------------------
+normalization:
+  enabled: true
+  nan_to_zero: true
+
+# -----------------------------
+# MODEL
+# -----------------------------
+model:
+  num_classes: 11
+  feature_size: 48
+
+  # One checkpoint per polarization setup
+  checkpoints:
+    VH:    src/checkpoints_VH/amazonia/best_model.pt
+    VV:    src/checkpoints_VV/amazonia/best_model.pt
+    VH_VV: src/checkpoints_VH_VV/amazonia/best_model.pt
+
+  # Strong sanity check
+  expected_channels:
+    VH: 28
+    VV: 28
+    VH_VV: 56
+
+# -----------------------------
+# OUTPUT STRUCTURE 
+# -----------------------------
+output:
+  base_dir: src/tile_inference/DL
+
+  # Logical identifiers (drive both path and JSON)
+  type: static            # static | historical
+  year: 2021
+  area: Amazon            # Africa | Amazon | Siberia
+  tile: 22MCT
+  source: S1              # S1 | ENVISAT | ERS
+
+# -----------------------------
+# TILE I/O
+# -----------------------------
+tile:
+  feature_dir: src/tile_inference/SAR_tiles/static/2021/Amazon/22MCT/S1/features/utm/22MCT/features # path to SAR input features: be sure to select it accordingly
