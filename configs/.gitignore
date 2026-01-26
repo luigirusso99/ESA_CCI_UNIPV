@@ -42,6 +42,7 @@ src/checkpoints/
 checkpoints/
 src/evaluation/outputs/
 outputs/
+configs/outputs/
 
 # ==============================
 # Tile splits / stats (generated)
@@ -66,3 +67,6 @@ __pycache__/
 
 # Python bytecode in subfolders
 **/__pycache__/
+
+# Plots
+*.png

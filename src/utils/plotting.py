@@ -1,6 +1,9 @@
 # src/utils/plotting.py
 
 import numpy as np
+import os
+import matplotlib
+matplotlib.use("Agg")  # non-interactive backend for headless environments
 import matplotlib.pyplot as plt
 import torch
 from typing import Optional
@@ -11,7 +14,8 @@ def plot_samples(
     num_samples: int = 4,
     seed: Optional[int] = None,
     cmap_input: str = "gray",
-    cmap_gt: str = "tab20"
+    cmap_gt: str = "tab20",
+    save_dir: Optional[str] = None,
 ):
     """
     Plot random samples from a PyTorch Dataset for sanity check.
@@ -32,6 +36,8 @@ def plot_samples(
         Colormap for input (SAR).
     cmap_gt : str
         Colormap for ground truth.
+    save_dir : str, optional
+        Directory where the sanity-check figure will be saved. If None, defaults to "outputs/sanity_checks".
     """
     if seed is not None:
         rng = np.random.default_rng(seed)
@@ -86,5 +92,14 @@ def plot_samples(
         plt.imshow(y_show, cmap=cmap_gt, vmin=0)
         plt.axis("off")
 
+    # ---- OUTPUT PATH ----
+    if save_dir is None:
+        save_dir = os.path.join("outputs", "sanity_checks")
+
+    os.makedirs(save_dir, exist_ok=True)
+    out_path = os.path.join(save_dir, "dataset_sanity_check.png")
+
     plt.tight_layout()
-    plt.show()
+    plt.savefig(out_path, dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"[PLOTTING] Sanity check saved to: {out_path}")
