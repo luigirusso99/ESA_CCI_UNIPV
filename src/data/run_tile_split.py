@@ -47,9 +47,10 @@ def compute_class_weights_from_tile_stats(
 
 
 def run_tile_split(
-    dataset_cfg_path="configs/dataset.yaml",
-    legend_cfg_path="configs/legend.yaml",
-    force=False,
+    dataset_cfg_path: str = "configs/dataset.yaml",
+    legend_cfg_path: str = "configs/legend.yaml",
+    force: bool = False,
+    regions: Optional[List[str]] = None,
 ):
     cfg = load_config(dataset_cfg_path)
     legend = load_legend(legend_cfg_path)
@@ -60,7 +61,18 @@ def run_tile_split(
         [train_cfg.get("loss", {}).get("ignore_index", 0)]
     )
 
-    regions = cfg["dataset"].get("regions", [cfg["dataset"]["regions"]])
+    # Resolve regions to process
+    if regions is None:
+        if "regions" in cfg.get("dataset", {}):
+            regions = cfg["dataset"]["regions"]
+        elif "region" in cfg.get("dataset", {}):
+            regions = [cfg["dataset"]["region"]]
+        else:
+            raise ValueError("No 'region' or 'regions' key found in dataset config")
+
+    # Normalize to list
+    if isinstance(regions, str):
+        regions = [regions]
     base_path = cfg["dataset"]["base_path"]
     splits_base = cfg["derived"]["splits_base_dir"]
 

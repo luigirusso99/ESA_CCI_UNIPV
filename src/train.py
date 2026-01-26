@@ -14,9 +14,8 @@ def parse_args():
         "--regions",
         type=str,
         nargs="+",
-        choices=["amazonia", "africa", "siberia"],
         default=None,
-        help="Override dataset.regions from configs/dataset.yaml (one or more regions)"
+        help="Override dataset.regions from configs/dataset.yaml (e.g. amazonia africa siberia)"
     )
     return parser.parse_args()
 # src/train.py
@@ -56,36 +55,44 @@ def main():
     # LOAD CONFIGS
     # --------------------------------------------------
     dataset_cfg = load_config("configs/dataset.yaml")
-    # CLI overrides for base_path and regions
-    if args.base_path is not None:
-        dataset_cfg["dataset"]["base_path"] = args.base_path
-    if args.regions is not None:
-        dataset_cfg["dataset"]["regions"] = args.regions
-
-
-    polarizations = dataset_cfg["spatial"]["polarizations"]
-    pol_tag = "_".join(sorted(polarizations))
-    regions = dataset_cfg["dataset"]["regions"]
-    augment_cfg = dataset_cfg.get("augmentation", None)
     train_cfg = load_config("configs/training.yaml")
     legend = load_legend("configs/legend.yaml")
 
+    # --------------------------------------------------
+    # CLI overrides
+    # --------------------------------------------------
+    if args.base_path is not None:
+        dataset_cfg["dataset"]["base_path"] = args.base_path
+
+    if args.regions is not None:
+        dataset_cfg["dataset"]["regions"] = args.regions
+
+    regions = dataset_cfg["dataset"].get("regions")
+    if regions is None:
+        raise ValueError("dataset.regions not found in dataset.yaml")
+
+    # ==================================================
+    # STEP 1 — PREPARE DATA ONCE (ALL REGIONS)
+    # ==================================================
+    print("[SETUP] Ensuring tile split and class weights for all regions...")
+    run_tile_split(
+        dataset_cfg_path="configs/dataset.yaml",
+        legend_cfg_path="configs/legend.yaml",
+        force=True,
+        regions=regions,
+    )
+
+    # ==================================================
+    # 🔁 STEP 2 — TRAIN PER-REGION
+    # ==================================================
     for region in regions:
-        print(f"[DATASET] Region: {region}")
-        print("[SETUP] Ensuring tile split and class weights for region:", region)
-        run_tile_split(
-            dataset_cfg_path="configs/dataset.yaml",
-            legend_cfg_path="configs/legend.yaml",
-            force=True,
-        )
+        print(f"\n[DATASET] Region: {region}")
 
         # --------------------------------------------------
         # Reproducibility
         # --------------------------------------------------
         seed = train_cfg["seed"]
         torch.manual_seed(seed)
-        if torch.backends.mps.is_available():
-            torch.mps.manual_seed(seed)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(seed)
 
@@ -93,25 +100,23 @@ def main():
         # Device
         # --------------------------------------------------
         device = get_device(train_cfg)
-        print(f"\nUsing device: {device}")
+        print(f"Using device: {device}")
 
         # --------------------------------------------------
-        # DATASET 
+        # Dataset paths
         # --------------------------------------------------
         base_path = dataset_cfg["dataset"]["base_path"]
-        
-
         region_root = os.path.join(base_path, region)
+
         root_s1 = os.path.join(region_root, "s1")
         root_gt = os.path.join(region_root, "ground_reference")
         root_labels = os.path.join(region_root, "labels")
 
-        split_json = os.path.join(
-            dataset_cfg["derived"]["splits_base_dir"],
-            region,
-            dataset_cfg["derived"]["tile_split_file"],
-        )
+        split_json = f'configs/splits/{region}/tile_split.json'
 
+        # --------------------------------------------------
+        # DATASETS
+        # --------------------------------------------------
         train_dataset = S1Dataset(
             root_s1=root_s1,
             root_gt=root_gt,
@@ -126,7 +131,7 @@ def main():
             stride=dataset_cfg["patching"]["stride"]
                 if dataset_cfg["patching"]["enabled"] else None,
             tile_split_path=split_json,
-            augmentation_cfg=augment_cfg,
+            augmentation_cfg=dataset_cfg.get("augmentation"),
             split="train",
         )
 
@@ -153,6 +158,13 @@ def main():
             f"Val tiles: {len(val_dataset)}"
         )
 
+        # SAFETY CHECK (IMPORTANT)
+        if len(train_dataset) == 0:
+            raise RuntimeError(
+                f"Empty training dataset for region '{region}'. "
+                f"Check tile split and label JSONs."
+            )
+        
         X_train, y_train = build_patch_dataset_in_ram(train_dataset)
         X_val, y_val = build_patch_dataset_in_ram(val_dataset)
 

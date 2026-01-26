@@ -11,6 +11,7 @@ from src.data.patching import patch_tensors
 from typing import Tuple
 import json
 import random
+import os
 
 class S1Dataset(Dataset):
     def __init__(
@@ -31,8 +32,6 @@ class S1Dataset(Dataset):
         pol_map: dict = None,
     ):
         self.pairs = build_pairs(root_s1, root_gt, root_labels, t_len)
-        self.gt_paths = [p[0] for p in self.pairs]
-        self.s1_paths = [p[1] for p in self.pairs]
         self.t_len = t_len
         self.legend = legend
         self.out_size = out_size
@@ -61,13 +60,32 @@ class S1Dataset(Dataset):
                 selected_tiles = set(splits.get("val_tiles", []))
             else:
                 selected_tiles = set()
-            # Filter pairs to only include tiles in the selected split to avoid spatial leakage
-            self.pairs = [pair for pair in self.pairs if pair[0].split('/')[-1].split('.')[0] in selected_tiles]
+            filtered_pairs = []
+            for gt_path, s1_paths in self.pairs:
+                tile_id = self._tile_id_from_gt_path(gt_path)
+                if tile_id in selected_tiles:
+                    filtered_pairs.append((gt_path, s1_paths))
+
+            self.pairs = filtered_pairs
+
+            if len(self.pairs) == 0:
+                raise RuntimeError(
+                    f"[S1Dataset] Empty dataset after applying split='{split}'. "
+                    f"Check tile_split.json and label JSON consistency."
+                )
 
         self.augmentation_cfg = augmentation_cfg or {}
         self.use_aug = self.augmentation_cfg.get("enabled", False)
         self.p_hflip = 0.5 if self.augmentation_cfg.get("horizontal_flip", False) else 0.0
         self.p_vflip = 0.5 if self.augmentation_cfg.get("vertical_flip", False) else 0.0
+
+    def _tile_id_from_gt_path(self, gt_path: str) -> str:
+        """
+        Convert GT filename to canonical tile_id.
+        Example: /path/20KPF_GT_12_02.tif -> 20KPF_12_02
+        """
+        name = os.path.splitext(os.path.basename(gt_path))[0]
+        return name.replace("_GT_", "_", 1)
 
     def __len__(self):
         return len(self.pairs)
@@ -166,7 +184,7 @@ if __name__ == "__main__":
 
     # ---- DATASET ----
     base_path = dataset_cfg["dataset"]["base_path"]
-    region = dataset_cfg["dataset"]["regions"][0]
+    region = dataset_cfg["dataset"]["regions"][2]
 
     region_root = os.path.join(base_path, region)
     root_s1 = os.path.join(region_root, "s1")
@@ -186,6 +204,8 @@ if __name__ == "__main__":
             if dataset_cfg["patching"]["enabled"] else None,
         stride=dataset_cfg["patching"]["stride"]
             if dataset_cfg["patching"]["enabled"] else None,
+        tile_split_path= f'configs/splits/{region}/tile_split.json',
+        split = 'train',
         augmentation_cfg=dataset_cfg.get("augmentation", {}),
     )
 

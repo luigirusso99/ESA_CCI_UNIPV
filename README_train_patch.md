@@ -181,11 +181,34 @@ dataset:
 
 ### 5.2 Example Training Command
 
+#### 5.2.1 Training on a single region
+
 ```bash
 python -m src.train \
-  --base-path /Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training \
+  --base-path ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training \
   --regions siberia
 ```
+
+In this case:
+- only the siberia region is processed
+- tile statistics, train/validation split, and class weights are computed (or reused) only for that region
+- training is executed for that region alone
+
+#### 5.2.2 Training on mutiple regions sequentially
+
+```bash
+python -m src.train \
+  --base-path ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training \
+  --regions amazonia africa
+```
+In this case:
+- the dataset is expected under: ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training/<region>/
+- training is executed sequentially, one region at a time
+- each region has its own independent:
+- tile statistics (tile_stats.json)
+- train/validation split (tile_split.json)
+- class weights (class_weights.json)
+- checkpoints and logs
 
 If not specified:
 

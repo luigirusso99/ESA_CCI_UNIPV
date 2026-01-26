@@ -7,7 +7,7 @@
 # -------------------------------
 dataset:
   base_path: "/Volumes/PortableSSD/ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training"
-  regions: ["amazonia", "africa", "siberia"]
+  regions: ["africa", "amazonia", "siberia"]
 
 # -------------------------------
 # Derived data (tile-level)
