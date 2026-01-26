@@ -194,6 +194,141 @@ If not specified:
 
 ---
 
+## 5.3 Tile-wise Train / Validation Split (Automatic)
+
+Training and validation splitting is performed **at tile level**, not at patch level, to avoid spatial leakage and ensure statistically meaningful validation.
+
+### Canonical Tile Definition (JSON-driven)
+
+Tiles are defined **canonically** by the JSON files in the `labels/` directory:
+
+```text
+labels/
+└── <tile_id>_<row>_<col>.json
+```
+
+Each JSON corresponds to exactly one GT tile:
+
+```text
+ground_reference/
+└── <tile_id>_GT_<row>_<col>.tif
+```
+
+The JSON filenames are the **single source of truth** for:
+- which tiles exist
+- which tiles are eligible for training/validation
+- how SAR features are associated to each GT
+
+Tiles missing GTs or with invalid associations are **automatically ignored**.
+
+---
+
+### Tile-level Class Statistics
+
+Before splitting, the pipeline computes **tile-level class distributions** from the GT rasters:
+
+- For each tile, a normalized class-frequency vector is computed
+- Only valid (non-NoData) pixels are considered
+- Tiles with no valid pixels are skipped
+
+The result is saved as:
+
+```text
+configs/splits/<region>/tile_stats.json
+```
+
+---
+
+### Clustering-based Split Strategy
+
+Tiles are grouped using **KMeans clustering** on their class-distribution vectors.
+
+This ensures that:
+- tiles with similar land-cover composition are grouped together
+- train and validation sets are **stratified by semantic content**, not randomly
+
+After clustering:
+- singleton clusters are merged automatically
+- a **stratified train/validation split** is applied at tile level
+
+The resulting split is saved as:
+
+```text
+configs/splits/<region>/tile_split.json
+```
+
+Example content:
+
+```json
+{
+  "n_tiles": 81,
+  "n_clusters": 6,
+  "val_fraction": 0.2,
+  "train_tiles": ["20KPF_12_02", "..."],
+  "val_tiles": ["20KQD_17_17", "..."]
+}
+```
+
+---
+
+### Automatic Class Weights Computation (Optional)
+
+If specified in `training.yaml`, the pipeline automatically computes **class weights** based on the **training tiles only**.
+
+The method used is:
+
+- **inverse square-root frequency**
+- computed from tile-level class distributions
+- normalized over active classes
+
+Ignored classes (e.g. background or NoData) are excluded via:
+
+```yaml
+loss:
+  ignore_index: 0
+  ignore_class_ids: [0]
+```
+
+The resulting weights are saved as:
+
+```text
+configs/splits/<region>/class_weights.json
+```
+
+These weights can be directly injected into the loss function during training.
+
+---
+
+### Execution and Reproducibility
+
+All steps above are executed **automatically** when launching:
+
+```bash
+python -m src.train
+```
+
+By default:
+- existing statistics, splits, and weights are reused
+- results are fully reproducible across runs
+
+Setting:
+
+```python
+force = True
+```
+
+forces **recomputation and overwrite** of:
+- tile statistics
+- train/validation split
+- class weights
+
+This is useful when:
+- GT data changes
+- label definitions are updated
+- experimenting with different clustering parameters
+
+---
+
 ## 6. Key Assumptions (IMPORTANT)
 
 - All rasters must be **aligned**  

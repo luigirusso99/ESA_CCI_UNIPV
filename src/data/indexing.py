@@ -4,22 +4,17 @@ import json
 from typing import List, Tuple
 
 
-def list_tif_files(root: str) -> List[str]:
-    return [
-        os.path.join(root, f)
-        for f in os.listdir(root)
-        if not f.startswith(".")
-        and f.lower().endswith((".tif", ".tiff"))
-    ]
-
-
-def list_json_files(root: str) -> List[str]:
-    return [
-        os.path.join(root, f)
-        for f in os.listdir(root)
-        if not f.startswith(".")
-        and f.lower().endswith(".json")
-    ]
+def list_label_tile_ids(root_labels: str) -> List[str]:
+    """
+    Canonical list of tile IDs from labels/*.json
+    Example: labels/20KPF_12_02.json -> 20KPF_12_02
+    """
+    tile_ids = sorted(
+        os.path.splitext(f)[0]
+        for f in os.listdir(root_labels)
+        if f.endswith(".json") and not f.startswith(".")
+    )
+    return tile_ids
 
 
 def build_pairs(
@@ -29,66 +24,51 @@ def build_pairs(
     t_len: int,
 ) -> List[Tuple[str, List[str]]]:
     """
-    Build (GT, ordered S1 list) pairs using JSON labels as source of truth.
-
-    Expected:
-      labels/<TILE>_<row>_<col>.json
-      ground_reference/<TILE>_GT_<row>_<col>.tif
+    Build (GT_path, ordered_S1_paths) pairs using label JSONs as source of truth.
+    Any inconsistency → tile skipped.
     """
 
     pairs = []
+    skipped = 0
 
-    json_files = sorted(list_json_files(root_labels))
+    json_files = sorted(
+        f for f in os.listdir(root_labels)
+        if f.endswith(".json") and not f.startswith(".")
+    )
 
-    if len(json_files) == 0:
-        raise RuntimeError(f"No JSON files found in {root_labels}")
-
-    skipped_count = 0
-
-    for json_path in json_files:
+    for jf in json_files:
         try:
-            json_name = os.path.basename(json_path)
+            tile_id = os.path.splitext(jf)[0]  # e.g. 20KPF_12_02
 
-            # Example: 20KPF_12_02.json
-            stem = os.path.splitext(json_name)[0]
-            tile_id, row, col = stem.split("_")
-
-            gt_name = f"{tile_id}_GT_{row}_{col}.tif"
+            gt_name = f"{tile_id.replace('_', '_GT_', 1)}.tif"
             gt_path = os.path.join(root_gt, gt_name)
-
             if not os.path.isfile(gt_path):
-                raise FileNotFoundError(f"Missing GT: {gt_path}")
+                raise FileNotFoundError("Missing GT")
 
-            with open(json_path, "r", encoding="utf-8") as f:
+            with open(os.path.join(root_labels, jf), "r") as f:
                 meta = json.load(f)
 
-            if "corresponding_s1" not in meta:
-                raise KeyError(f"'corresponding_s1' not found in {json_name}")
-
-            s1_names = meta["corresponding_s1"].split(";")
-            if len(s1_names) != t_len:
-                raise ValueError(
-                    f"{json_name}: expected {t_len} S1 features, got {len(s1_names)}"
-                )
+            s1_list = meta["corresponding_s1"].split(";")
+            if len(s1_list) != t_len:
+                raise ValueError("Wrong number of S1 features")
 
             s1_paths = []
-            for s1_name in s1_names:
-                s1_path = os.path.join(root_s1, s1_name)
-                if not os.path.isfile(s1_path):
-                    raise FileNotFoundError(
-                        f"{json_name}: missing S1 feature {s1_path}"
-                    )
-                s1_paths.append(s1_path)
+            for s1 in s1_list:
+                p = os.path.join(root_s1, s1)
+                if not os.path.isfile(p):
+                    raise FileNotFoundError(f"Missing S1: {s1}")
+                s1_paths.append(p)
 
             pairs.append((gt_path, s1_paths))
 
-        except (ValueError, FileNotFoundError, KeyError, json.JSONDecodeError):
-            skipped_count += 1
+        except Exception:
+            skipped += 1
             continue
 
-    total = len(json_files)
-    valid = len(pairs)
-    print(f"[INDEXING] JSON files: {total} | valid samples: {valid} | skipped: {skipped_count}")
+    print(
+        f"[INDEXING] JSON files: {len(json_files)} | "
+        f"valid samples: {len(pairs)} | skipped: {skipped}"
+    )
 
     return pairs
 

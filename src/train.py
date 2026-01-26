@@ -34,6 +34,7 @@ from src.utils.config import load_config
 from src.data.dataset import S1Dataset
 from src.data.ram_builder import build_patch_dataset_in_ram
 from src.data.legend import load_legend
+from src.data.run_tile_split import run_tile_split
 from src.training.trainer import train
 
 
@@ -60,6 +61,17 @@ def main():
         dataset_cfg["dataset"]["base_path"] = args.base_path
     if args.regions is not None:
         dataset_cfg["dataset"]["regions"] = args.regions
+
+    # --------------------------------------------------
+    # ENSURE TILE SPLIT + CLASS WEIGHTS EXIST
+    # --------------------------------------------------
+    print("[SETUP] Ensuring tile split and class weights...")
+    run_tile_split(
+        dataset_cfg_path="configs/dataset.yaml",
+        legend_cfg_path="configs/legend.yaml",
+        force=True,
+    )
+
     polarizations = dataset_cfg["spatial"]["polarizations"]
     pol_tag = "_".join(sorted(polarizations))
     regions = dataset_cfg["dataset"]["regions"]
