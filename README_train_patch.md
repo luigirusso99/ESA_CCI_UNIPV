@@ -29,12 +29,14 @@ Each training sample is composed of:
 ```text
 dataset/
 └── <region>/
-    ├── s1_features/
+    ├── s1/
     │   ├── <tile_id>_<date>_<stat>_<row>_<col>.tif
-    │   ├── ...
-    │   └── (28 files per GT)
-    └── gt/
-        ├── <tile_id>_GT_<row>_<col>.tif
+    │   └── ...
+    ├── ground_reference/
+    │   ├── <tile_id>_GT_<row>_<col>.tif
+    │   └── ...
+    └── labels/
+        ├── <tile_id>_<row>_<col>.json
         └── ...
 ```
 
@@ -45,6 +47,29 @@ Where:
 - `<row>_<col>` identify the spatial patch inside the tile
 - `<stat>` ∈ `{SI, LEE, MAX, MIN, MAXMIN, MEAN, MEDIAN}`
 - Dates define the **temporal sequence**
+
+---
+
+### JSON-based Feature Association (Mandatory)
+
+Each GT tile must have a corresponding JSON file in the `labels/` directory.
+
+The JSON filename uniquely identifies the GT (e.g. `20KPF_12_02.json` corresponds to `20KPF_GT_12_02.tif`).
+
+This JSON file contains the ordered list of the 28 SAR features under the key `corresponding_s1`.
+
+The order specified in the JSON defines the exact temporal and feature stack order used during training.
+
+Example JSON content:
+
+```json
+{
+  "corresponding_s1": "20KPF_2021_0101_SI_12_02.tif;20KPF_2021_0102_LEE_12_02.tif;...;20KPF_2021_0407_MEDIAN_12_02.tif",
+  "labels": "0;20"
+}
+```
+
+**Note:** Filename-based sorting is no longer used. The JSON file is the single source of truth for feature association and ordering.
 
 ---
 
@@ -108,9 +133,10 @@ python -m src.data.indexing
 
 This script:
 
-- Scans all regions  
-- Matches **GT ↔ SAR features**
-- Checks that **each GT has exactly 28 features**
+- Iterates over the JSON files in the `labels/` directory  
+- For each JSON, verifies the existence of the corresponding GT raster  
+- Checks that exactly 28 SAR features exist and are readable in the order specified by the JSON  
+- Skips tiles with missing or inconsistent associations  
 - Prints a summary like:
 
 ```text
@@ -120,6 +146,10 @@ Totale tile: 96
 ```
 
 ❗ If indexing fails, **training must not be launched**.
+
+---
+
+This design guarantees robust, reproducible, and merge-safe dataset construction across regions.
 
 ---
 

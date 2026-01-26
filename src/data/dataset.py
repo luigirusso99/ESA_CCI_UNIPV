@@ -17,6 +17,7 @@ class S1Dataset(Dataset):
         self,
         root_s1: str,
         root_gt: str,
+        root_labels: str,
         t_len: int,
         legend: Legend,
         out_size: Tuple[int, int] = (512, 512),
@@ -29,7 +30,7 @@ class S1Dataset(Dataset):
         augmentation_cfg: dict = None,
         pol_map: dict = None,
     ):
-        self.pairs = build_pairs(root_s1, root_gt, t_len)
+        self.pairs = build_pairs(root_s1, root_gt, root_labels, t_len)
         self.gt_paths = [p[0] for p in self.pairs]
         self.s1_paths = [p[1] for p in self.pairs]
         self.t_len = t_len
@@ -170,10 +171,12 @@ if __name__ == "__main__":
     region_root = os.path.join(base_path, region)
     root_s1 = os.path.join(region_root, "s1")
     root_gt = os.path.join(region_root, "ground_reference")
+    root_labels = os.path.join(region_root, "labels")
 
     dataset = S1Dataset(
         root_s1=root_s1,
         root_gt=root_gt,
+        root_labels=root_labels,
         t_len=dataset_cfg["temporal"]["t_len"],
         legend=legend,
         out_size=tuple(dataset_cfg["spatial"]["out_size"]),

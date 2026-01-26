@@ -95,6 +95,7 @@ def main():
         region_root = os.path.join(base_path, region)
         root_s1 = os.path.join(region_root, "s1")
         root_gt = os.path.join(region_root, "ground_reference")
+        root_labels = os.path.join(region_root, "labels")
 
         split_json = os.path.join(
             dataset_cfg["derived"]["splits_base_dir"],
@@ -105,6 +106,7 @@ def main():
         train_dataset = S1Dataset(
             root_s1=root_s1,
             root_gt=root_gt,
+            root_labels=root_labels,
             t_len=dataset_cfg["temporal"]["t_len"],
             legend=legend,
             out_size=tuple(dataset_cfg["spatial"]["out_size"]),
@@ -122,6 +124,7 @@ def main():
         val_dataset = S1Dataset(
             root_s1=root_s1,
             root_gt=root_gt,
+            root_labels=root_labels,
             t_len=dataset_cfg["temporal"]["t_len"],
             legend=legend,
             out_size=tuple(dataset_cfg["spatial"]["out_size"]),
