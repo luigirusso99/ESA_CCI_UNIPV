@@ -47,12 +47,12 @@ def compute_class_weights_from_tile_stats(
 
 
 def run_tile_split(
-    dataset_cfg_path: str = "configs/dataset.yaml",
+    dataset_cfg: dict,
     legend_cfg_path: str = "configs/legend.yaml",
     force: bool = False,
     regions: Optional[List[str]] = None,
 ):
-    cfg = load_config(dataset_cfg_path)
+    cfg = dataset_cfg
     legend = load_legend(legend_cfg_path)
 
     train_cfg = load_config("configs/training.yaml")
@@ -158,4 +158,11 @@ def run_tile_split(
 
 
 if __name__ == "__main__":
-    run_tile_split()
+
+    dataset_cfg = load_config("configs/dataset.yaml")
+    run_tile_split(
+        dataset_cfg=dataset_cfg,
+        legend_cfg_path="configs/legend.yaml",
+        force=True,
+        regions=None,
+    )

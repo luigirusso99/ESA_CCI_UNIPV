@@ -76,14 +76,14 @@ def main():
     # ==================================================
     print("[SETUP] Ensuring tile split and class weights for all regions...")
     run_tile_split(
-        dataset_cfg_path="configs/dataset.yaml",
+        dataset_cfg=dataset_cfg,
         legend_cfg_path="configs/legend.yaml",
         force=True,
         regions=regions,
     )
 
     # ==================================================
-    # 🔁 STEP 2 — TRAIN PER-REGION
+    # STEP 2 — TRAIN PER-REGION
     # ==================================================
     for region in regions:
         print(f"\n[DATASET] Region: {region}")
