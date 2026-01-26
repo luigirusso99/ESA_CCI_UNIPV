@@ -62,15 +62,6 @@ def main():
     if args.regions is not None:
         dataset_cfg["dataset"]["regions"] = args.regions
 
-    # --------------------------------------------------
-    # ENSURE TILE SPLIT + CLASS WEIGHTS EXIST
-    # --------------------------------------------------
-    print("[SETUP] Ensuring tile split and class weights...")
-    run_tile_split(
-        dataset_cfg_path="configs/dataset.yaml",
-        legend_cfg_path="configs/legend.yaml",
-        force=True,
-    )
 
     polarizations = dataset_cfg["spatial"]["polarizations"]
     pol_tag = "_".join(sorted(polarizations))
@@ -81,6 +72,12 @@ def main():
 
     for region in regions:
         print(f"[DATASET] Region: {region}")
+        print("[SETUP] Ensuring tile split and class weights for region:", region)
+        run_tile_split(
+            dataset_cfg_path="configs/dataset.yaml",
+            legend_cfg_path="configs/legend.yaml",
+            force=True,
+        )
 
         # --------------------------------------------------
         # Reproducibility
