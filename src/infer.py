@@ -122,6 +122,29 @@ def override_cfg(cfg: dict, args) -> dict:
     return cfg
 
 
+def enforce_output_identifiers_from_cli(cfg: dict, args) -> dict:
+    """
+    Ensure that output.identifiers values provided via CLI
+    always override YAML values.
+    """
+    ids = cfg.get("output", {}).get("identifiers", {})
+
+    cli_map = {
+        "type": args.type,
+        "year": args.year,
+        "area": args.area,
+        "tile": args.tile,
+        "source": args.source,
+    }
+
+    for key, value in cli_map.items():
+        if value is not None:
+            ids[key] = value
+
+    cfg["output"]["identifiers"] = ids
+    return cfg
+
+
 # --------------------------------------------------
 # Paths
 # --------------------------------------------------
@@ -225,6 +248,15 @@ def main():
 
     # --- Override with CLI ---
     cfg = override_cfg(cfg, args)
+    cfg = enforce_output_identifiers_from_cli(cfg, args)
+
+    required_ids = ["type", "year", "area", "tile", "source"]
+    for k in required_ids:
+        if cfg["output"]["identifiers"].get(k) is None:
+            raise ValueError(
+                f"[infer.py] Missing output identifier '{k}'. "
+                "Specify it either in inference.yaml or via CLI."
+            )
 
     # --- Output dirs ---
     base_out = build_base_output_dir(cfg)
