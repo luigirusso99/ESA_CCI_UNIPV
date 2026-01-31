@@ -259,14 +259,23 @@ def main():
             )
 
     # --- Output dirs ---
-    base_out = build_base_output_dir(cfg)
-    intermediate_dir = build_intermediate_dir(base_out)
+    # Recompute base_out and intermediate_dir strictly from final cfg["output"]["identifiers"]
+    base_out = os.path.join(
+        cfg["output"]["base_dir"],
+        cfg["output"]["identifiers"]["type"],
+        str(cfg["output"]["identifiers"]["year"]),
+        cfg["output"]["identifiers"]["area"],
+        cfg["output"]["identifiers"]["tile"],
+        cfg["output"]["identifiers"]["source"],
+    )
+    intermediate_dir = os.path.join(base_out, "_intermediate")
 
     print("\n[DEBUG] FINAL CONFIG USED FOR DL INFERENCE")
     print(f"  polarization_mode : {cfg['data']['polarization_mode']}")
     print(f"  feature_dir       : {cfg['data']['tile']['feature_dir']}")
     print(f"  checkpoint        : {cfg['model']['checkpoints'][cfg['data']['polarization_mode']]}")
     print(f"  output_base_dir   : {cfg['output']['base_dir']}")
+    print(f"  resolved intermediate_dir : {intermediate_dir}")
 
     # --- DL inference ---
     dl_outputs = run_dl_inference(cfg, intermediate_dir)
