@@ -4,10 +4,38 @@ import rasterio
 import numpy as np
 import json 
 
+def _build_nodata_mask_from_reference(feature_dir: str):
+    """
+    Build nodata mask from any feature raster.
+    Pixels that are NaN / inf / nodata will be masked out.
+    """
+    import rasterio
+    import numpy as np
+
+    tif_files = [f for f in os.listdir(feature_dir) if f.endswith(".tif")]
+    if not tif_files:
+        raise RuntimeError(f"No TIFF found in {feature_dir}")
+
+    ref_path = os.path.join(feature_dir, tif_files[0])
+
+    with rasterio.open(ref_path) as src:
+        arr = src.read(1)
+        nodata_val = src.nodata
+
+    # mask finite values (removes NaN + inf)
+    mask = np.isfinite(arr)
+
+    # if nodata metadata exists, also remove it
+    if nodata_val is not None and np.isfinite(nodata_val):
+        mask &= (arr != nodata_val)
+
+    return mask
+
 def write_prediction_tile(
     out_path: str,
     pred: np.ndarray,              # (H, W) uint8
     reference_profile: dict,
+    feature_dir: str,
 ):
     """
     Write predicted class map to GeoTIFF.
@@ -23,6 +51,13 @@ def write_prediction_tile(
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
+    # --------------------------------------------------
+    # Apply nodata mask from reference features
+    # --------------------------------------------------
+    nodata_mask = _build_nodata_mask_from_reference(feature_dir)
+    pred = pred.copy()
+    pred[~nodata_mask] = 0
+
     with rasterio.open(out_path, "w", **profile) as dst:
         dst.write(pred.astype(np.uint8), 1)
 
@@ -32,6 +67,7 @@ def write_posteriors_uint8_tif(
     out_path: str,
     prob_u8: np.ndarray,          # (K, H, W) uint8
     reference_profile: dict,
+    feature_dir: str,
 ):
     """
     Write posterior probability maps (uint8) to GeoTIFF.
@@ -52,6 +88,19 @@ def write_posteriors_uint8_tif(
     )
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
+
+    # --------------------------------------------------
+    # Apply nodata mask from reference features
+    # --------------------------------------------------
+    nodata_mask = _build_nodata_mask_from_reference(feature_dir)
+    prob_u8 = prob_u8.copy()
+
+    # Set ALL bands to 0 where nodata in features
+    prob_u8[:, ~nodata_mask] = 0
+
+    # For nodata pixels: force class-0 posterior to max uint8 (255)
+    # Band 1 == class 0 in legend
+    prob_u8[0, ~nodata_mask] = 255
 
     with rasterio.open(out_path, "w", **profile) as dst:
         for k in range(prob_u8.shape[0]):

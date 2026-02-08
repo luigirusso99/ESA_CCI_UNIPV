@@ -51,9 +51,9 @@ output:
 
   identifiers:
     type: static            # static | historical
-    year: 2021
+    year: 2024
     area: Amazon            # Africa | Amazon | Siberia
-    tile: 22MCT
+    tile: 22KCB
     source: S1              # S1 | ENVISAT | ERS
 
 # =====================================================

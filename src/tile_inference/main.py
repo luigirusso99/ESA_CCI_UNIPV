@@ -139,12 +139,14 @@ def main(cfg_override: dict | None = None):
         out_path=classified_path,
         pred=pred,
         reference_profile=reader.profile,
+        feature_dir=cfg["data"]["tile"]["feature_dir"],
     )
 
     write_posteriors_uint8_tif(
         out_path=posteriors_path,
         prob_u8=prob_u8,
         reference_profile=reader.profile,
+        feature_dir=cfg["data"]["tile"]["feature_dir"],
     )
 
     # --------------------------------------------------
