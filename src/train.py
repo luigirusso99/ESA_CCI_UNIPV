@@ -17,6 +17,12 @@ def parse_args():
         default=None,
         help="Override dataset.regions from configs/dataset.yaml (e.g. amazonia africa siberia)"
     )
+    parser.add_argument(
+        "--checkpoint-base-dir",
+        type=str,
+        default=None,
+        help="Override training.checkpoint.base_dir from configs/training.yaml"
+    )
     return parser.parse_args()
 # src/train.py
 
@@ -66,6 +72,11 @@ def main():
 
     if args.regions is not None:
         dataset_cfg["dataset"]["regions"] = args.regions
+
+    # Override checkpoint base dir (training.yaml)
+    if args.checkpoint_base_dir is not None:
+        train_cfg.setdefault("checkpoint", {})
+        train_cfg["checkpoint"]["base_dir"] = args.checkpoint_base_dir
 
     regions = dataset_cfg["dataset"].get("regions")
     if regions is None:
@@ -291,7 +302,7 @@ def main():
         # --------------------------------------------------
         checkpoint_dir = None
         if train_cfg["checkpoint"]["enabled"]:
-            checkpoint_base = f"{train_cfg['checkpoint']['base_dir']}"
+            checkpoint_base = train_cfg["checkpoint"]["base_dir"]
             checkpoint_dir = os.path.join(
                 checkpoint_base,
                 region,
