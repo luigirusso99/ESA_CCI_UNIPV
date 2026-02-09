@@ -1,57 +1,42 @@
 # ESA CCI UNIPV – SAR DL Tile Inference & Water Merging
 
-This repository provides the **tile-based inference pipeline** for land cover
-mapping using **Sentinel-1 SAR deep learning**, developed within the
+This repository contains the **tile-based inference pipeline** for land-cover
+mapping using **Sentinel-1 SAR deep learning**, developed within the  
 **ESA CCI HRLC Phase 2** project.
 
-The pipeline supports:
-- SAR inference with VH, VV or VH+VV polarizations
-- tile-based inference on large areas
-- probabilistic outputs (posteriors)
-- deterministic land cover maps (classified)
-- optional merging with external **water products**
-  - with **seasonality**
-  - without **seasonality**
+The pipeline enables large-scale, reproducible inference and generation of
+final deliverables compliant with ESA CCI production workflows.
 
 ---
 
-## 1. Pipeline Overview
+## Key Capabilities
 
-The inference workflow is composed of **two main stages**:
+The framework supports:
 
-1. **Deep Learning SAR inference**
-2. **Optional water merging**
-
-The orchestration is handled by:
-
-
-
-
-# ESA CCI UNIPV – SAR DL Tile Inference & Water Merging
-
-This repository provides the **tile-based inference pipeline** for land cover mapping using **Sentinel-1 SAR deep learning**, developed within the **ESA CCI HRLC Phase 2** project.
-
-The pipeline supports:
-- SAR inference with VH, VV or VH+VV polarizations
-- tile-based inference on large areas
-- probabilistic outputs (posteriors)
-- deterministic land cover maps (classified)
-- optional merging with external **water products**
-  - with **seasonality**
-  - without **seasonality**
+- Sentinel-1 SAR inference with:
+  - VH polarization
+  - VV polarization
+  - VH+VV dual-pol configuration
+- Sliding-window inference on large tiles
+- Generation of:
+  - **Classified land-cover maps**
+  - **Per-class posterior probability maps**
+- Optional integration with external **water products**
+  - water merging **with seasonality**
+  - water merging **without seasonality**
 
 ---
 
 ## Pipeline Overview
 
-The inference workflow is composed of **two main stages**:
+The inference workflow is composed of two main stages:
 
 1. **Deep Learning SAR inference**
 2. **Optional water merging**
 
-The orchestration is handled by a CLI Python script.
-
----
+The full process is orchestrated by the tile inference pipeline, which
+handles data reading, model execution, probability aggregation,
+GeoTIFF generation, and final product formatting.
 
 ## DL Inference Outputs
 

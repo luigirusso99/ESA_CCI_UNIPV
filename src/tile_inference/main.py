@@ -41,6 +41,22 @@ def main(cfg_override: dict | None = None):
     legend = load_legend("configs/legend.yaml")
 
     # --------------------------------------------------
+    # FORCE CLI/PARSER OVERRIDES ON OUTPUT IDENTIFIERS
+    # --------------------------------------------------
+    # Support both legacy YAML structure and parser-overridden flat structure.
+    # If `output.identifiers` exists (YAML), merge it into `output` only for
+    # missing keys. CLI overrides passed via cfg_override must always win.
+    if "output" in cfg and isinstance(cfg["output"], dict):
+        identifiers = cfg["output"].get("identifiers", {})
+        for k, v in identifiers.items():
+            # Do NOT overwrite values already injected by CLI/parser
+            cfg["output"].setdefault(k, v)
+
+        # remove nested block to avoid ambiguity downstream
+        if "identifiers" in cfg["output"]:
+            del cfg["output"]["identifiers"]
+
+    # --------------------------------------------------
     # OUTPUT PATH (rigid structure)
     # --------------------------------------------------
     out_base_dir = cfg['output']['base_dir']
