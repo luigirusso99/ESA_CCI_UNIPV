@@ -104,7 +104,6 @@ water.image_path
 ```
 
 This field must contain the **absolute path** to the water raster for that tile.
-The pipeline **does not search automatically** for water rasters.
 
 ### Expected JSON structure
 
@@ -179,30 +178,6 @@ Characteristics:
 
 ---
 
-## Merging Modes
-
-### With Seasonality
-Activated when:
-```json
-"remove_permanent": false
-```
-
-- Distinguishes **seasonal vs permanent water**
-- Adds water probability bands
-- Rebalances remaining class probabilities
-
-### Without Seasonality
-Activated when:
-```json
-"remove_permanent": true
-```
-
-- Single water contribution
-- Posterior band count unchanged
-- Water overwrites configured class band
-
----
-
 ## Example CLI Command (Full Pipeline)
 
 Below is the **official command** to run inference on a single tile.
@@ -212,7 +187,7 @@ python -m src.infer \
   -c configs/inference.yaml \
   --feature-dir ESA_CCI_PROJECT/tiles_io/input/static/2021/Amazon/22MCT/S1/features \
   --polarization VH \
-  --checkpoint ESA_CCI_PROJECT/training_checkpoints/checkpoints_VH/amazonia/best_model.pt \
+  --checkpoint ESA_CCI_PROJECT/training_checkpoints/amazonia/best_model.pt \
   --output-base-dir ESA_CCI_PROJECT/tiles_io/output \
   --type static \
   --year 2021 \
@@ -223,6 +198,57 @@ python -m src.infer \
   --run-no-seasonality \
   --seasonality-config ESA_CCI_PROJECT/tiles_io/input/static/2021/Amazon/22MCT/S1/water_extractor_RF/water_seasonality_input/merge_config.json \
   --no-seasonality-config ESA_CCI_PROJECT/tiles_io/input/static/2021/Amazon/22MCT/S1/water_extractor_RF/water_no_seasonality_input/merge_config_no_seasonality.json
+```
+
+### Expected structure of merge_config JSON files
+
+The CLI command expects the two configuration files to have the following structure.
+
+#### Example for `--no-seasonality-config`
+
+```json
+{
+  "water": {
+    "image_path": "ESA_CCI_PROJECT/tiles_io/input/static/2021/Amazon/22MCT/S1/water_extractor_RF/water_seasonality_input/22MCT_seasonal_water_map_clean_1.tif",
+    "has_seasonal": true,
+    "seasonal": {
+      "1": 70,
+      "0": 5,
+      "position": 10,
+      "cls_value": 14
+    },
+    "permanent": {
+      "1": 70,
+      "0": 5,
+      "position": 11,
+      "cls_value": 15
+    }
+  }
+}
+```
+
+#### Example for `--seasonality-config`
+
+```json
+{
+  "water": {
+    "image_path": "ESA_CCI_PROJECT/tiles_io/input/static/2021/Amazon/22MCT/S1/water_extractor_RF/water_no_seasonality_input/22MCT_seasonal_water_map_clean_1.tif",
+    "has_seasonal": true,
+    "remove_permanent": true,
+    "seasonal": {
+      "1": 70,
+      "0": 5,
+      "position": 10,
+      "cls_value": 15
+    },
+    "permanent": {
+      "1": 0,
+      "0": 0,
+      "position": 11,
+      "cls_value": 15
+    }
+  }
+}
 ```
 
 ---
