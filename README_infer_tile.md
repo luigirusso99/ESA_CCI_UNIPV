@@ -130,10 +130,52 @@ The pipeline **does not search automatically** for water rasters.
 }
 ```
 
-Seasonality and non‑seasonality configs share the same structure.
-The only differences are:
-- `remove_permanent`
-- `image_path`
+
+Seasonality and non‑seasonality configs share the same overall structure, but they differ in **two key flags that control the merging behaviour**:
+
+- `has_seasonal` → indicates that the water raster contains seasonal information.
+- `remove_permanent` → activates the *no‑seasonality* workflow when set to `true`.
+
+### Seasonality merge_config (seasonal + permanent water)
+Typical configuration example:
+
+```json
+{
+  "water": {
+    "image_path": "/absolute/path/to/<TILE>_seasonal_water_map.tif",
+    "has_seasonal": true,
+    "seasonal": { ... },
+    "permanent": { ... }
+  }
+}
+```
+
+Characteristics:
+- Uses **seasonal + permanent** water information
+- `remove_permanent` is **absent or false**
+- Two water contributions are injected into the posteriors
+
+### No‑seasonality merge_config (single water layer)
+Typical configuration example:
+
+```json
+{
+  "water": {
+    "image_path": "/absolute/path/to/<TILE>_water_map.tif",
+    "has_seasonal": true,
+    "remove_permanent": true,
+    "seasonal": { ... },
+    "permanent": { ... }
+  }
+}
+```
+
+Characteristics:
+- Activates the **no‑seasonality workflow**
+- Permanent water is removed from the pipeline
+- Only a single water contribution is injected into the posteriors
+
+⚠️ Important: each tile must provide its own merge JSON and the field `water.image_path` must point to the **exact raster of that tile**.
 
 ---
 
