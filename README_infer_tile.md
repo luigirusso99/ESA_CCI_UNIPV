@@ -272,8 +272,21 @@ NoData propagation rules:
 
 1. Prepare SAR feature directory for a tile
 2. Prepare water raster + merge JSON(s)
-3. (Optional) Configure `configs/inference.yaml` — note that all parameters can be overridden via the CLI parser, which has priority over the YAML configuration (see example command above).
-4. Run `python -m src.infer`
+3. Configure `configs/inference.yaml` identifiers before running inference. Even if most parameters can be overridden via CLI, the following fields inside `output.identifiers` must always be set consistently with the tile you are going to process:
+
+```yaml
+output:
+  base_dir: path/to/base_dir_output
+  identifiers:
+    type: static            # static | historical
+    year: 2024              # 2015 | 2019 | 2024 | ...
+    area: Amazon            # Africa | Amazon | Siberia
+    tile: 22KCB
+    source: S1              # S1 | ENVISAT | ERS
+```
+
+These identifiers define the output folder structure and must be filled correctly before launching the inference command.
+4. Run the **official command** (see example above)
 5. Inspect outputs under `output/`
 
 ---
