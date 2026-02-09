@@ -169,51 +169,76 @@ If no CLI parameters are provided, **defaults from these YAML files are used**.
 
 ## 5. Training Script (`train.py`)
 
+The training script now supports **CLI overrides** for the most important runtime parameters, allowing portable execution across laptop, workstation and HPC environments.
+
 ### 5.1 Supported CLI Arguments
 
-The training script allows overriding **only the main dataset parameters**:
+The following parameters can be overridden from the command line:
+
+```text
+--base-path        → overrides dataset.base_path
+--regions          → overrides dataset.regions
+--checkpoint-dir   → overrides checkpoint.base_dir
+```
+
+If not provided, values from the YAML configuration files are used.
+
+Relevant YAML defaults:
 
 ```yaml
 dataset:
-  base_path: "/path/to/training/dataset"
-  regions: ["amazonia", "africa", "siberia"]
+  base_path: <configs/dataset.yaml>
+  regions:   <configs/dataset.yaml>
+
+checkpoint:
+  base_dir:  <configs/training.yaml>
 ```
 
-### 5.2 Example Training Command
+CLI parameters **always take precedence** over YAML.
+
+---
+
+### 5.2 Example Training Commands
 
 #### 5.2.1 Training on a single region
 
 ```bash
 python -m src.train \
   --base-path ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training \
-  --regions siberia
+  --regions siberia \
+  --checkpoint-dir ESA_CCI_PROJECT/training_checkpoints
 ```
 
-In this case:
-- only the siberia region is processed
-- tile statistics, train/validation split, and class weights are computed (or reused) only for that region
-- training is executed for that region alone
+Behaviour:
+- Only the *siberia* region is processed
+- Tile statistics, splits and class weights are computed (or reused) only for that region
+- Checkpoints are saved in the provided checkpoint directory
 
-#### 5.2.2 Training on mutiple regions sequentially
+---
+
+#### 5.2.2 Training on multiple regions sequentially
 
 ```bash
 python -m src.train \
   --base-path ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training \
-  --regions amazonia africa
+  --regions amazonia africa siberia \
+  --checkpoint-dir ESA_CCI_PROJECT/training_checkpoints
 ```
-In this case:
-- the dataset is expected under: ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training/<region>/
-- training is executed sequentially, one region at a time
-- each region has its own independent:
-- tile statistics (tile_stats.json)
-- train/validation split (tile_split.json)
-- class weights (class_weights.json)
-- checkpoints and logs
 
-If not specified:
+Behaviour:
+- Dataset is expected under:
+  `ESA_CCI_UNIPV/DATASET_LC_MAPPING_JSTARS/training/<region>/`
+- Training runs **sequentially per region**
+- Each region has independent:
+  - tile statistics (tile_stats.json)
+  - train/validation split (tile_split.json)
+  - class weights (class_weights.json)
+  - checkpoints and logs
 
+If CLI parameters are not provided:
 - `dataset.base_path` is read from `configs/dataset.yaml`
-- All regions listed in the YAML are used
+- `dataset.regions` is read from `configs/dataset.yaml`
+- `checkpoint.base_dir` is read from `configs/training.yaml`
 
 ---
 
