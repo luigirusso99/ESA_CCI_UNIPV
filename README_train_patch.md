@@ -377,6 +377,28 @@ This is useful when:
 
 ---
 
+
+---
+
+## Training Patch Size (Important)
+
+The training pipeline is **optimized for input patches of size 549 × 549 pixels**.
+
+This choice follows the experimental setup described in:
+
+Russo, L., Sorriso, A., Ullo, S. L., & Gamba, P. (2025). *A Deep Learning Architecture for Land Cover Mapping Using Spatio‑Temporal Sentinel‑1 Features*. IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing, 18, 10562–10581. https://doi.org/10.1109/JSTARS.2025.3557687
+
+The patch size is not arbitrary: it is designed to provide a **large spatial context** around each training pixel while remaining compatible with GPU memory constraints and the Swin‑UNETR receptive field.
+
+Key motivations:
+
+- Ensures sufficient spatial context for complex SAR backscatter patterns
+- Matches the receptive field used in the JSTARS paper experiments
+- Improves stability of class statistics inside each training sample
+- Provides better representation of rare classes (e.g., built‑up and wetlands)
+
+---
+
 ## 6. Key Assumptions (IMPORTANT)
 
 - All rasters must be **aligned**  
