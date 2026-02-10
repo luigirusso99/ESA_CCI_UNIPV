@@ -280,9 +280,21 @@ def main():
     # --- DL inference ---
     dl_outputs = run_dl_inference(cfg, intermediate_dir)
 
-    # --- Decide modes ---
-    run_seas = args.run_seasonality or cfg["water"]["seasonality"]["enabled"]
-    run_no_seas = args.run_no_seasonality or cfg["water"]["no_seasonality"]["enabled"]
+    # --- Decide modes (CLI MUST override YAML) ---
+    # If CLI flags are provided, they take absolute priority over YAML.
+    if args.run_seasonality:
+        cfg["water"]["seasonality"]["enabled"] = True
+    if args.run_no_seasonality:
+        cfg["water"]["no_seasonality"]["enabled"] = True
+
+    # If user explicitly asks only one mode, disable the other
+    if args.run_no_seasonality and not args.run_seasonality:
+        cfg["water"]["seasonality"]["enabled"] = False
+    if args.run_seasonality and not args.run_no_seasonality:
+        cfg["water"]["no_seasonality"]["enabled"] = False
+
+    run_seas = cfg["water"]["seasonality"]["enabled"]
+    run_no_seas = cfg["water"]["no_seasonality"]["enabled"]
 
         # --- Merging ---
     if run_seas:
