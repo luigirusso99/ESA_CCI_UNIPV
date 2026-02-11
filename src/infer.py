@@ -21,7 +21,7 @@ import subprocess
 import shutil
 
 from src.tile_inference.config import load_inference_config
-from map_class import remap_geotiff_and_json
+from src.tile_inference.SAR_class_map import remap_geotiff_and_json
 
 
 # --------------------------------------------------
