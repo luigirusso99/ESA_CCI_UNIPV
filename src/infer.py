@@ -21,6 +21,7 @@ import subprocess
 import shutil
 
 from src.tile_inference.config import load_inference_config
+from map_class import remap_geotiff_and_json
 
 
 # --------------------------------------------------
@@ -302,6 +303,27 @@ def main():
 
     if run_no_seas:
         run_merging("no_seasonality", dl_outputs, cfg, base_out)
+
+    # --------------------------------------------------
+    # FINAL MANDATORY MOLCA → CCI REMAPPING
+    # --------------------------------------------------
+    print("[PIPELINE] Applying final MOLCA→CCI remapping...")
+
+    modes = []
+    if run_seas:
+        modes.append("seasonality")
+    if run_no_seas:
+        modes.append("no_seasonality")
+
+    for mode in modes:
+        mode_dir = os.path.join(base_out, mode)
+        for root, _, files in os.walk(mode_dir):
+            if "posteriors.tif" in files and "posteriors.json" in files:
+                geotiff_path = os.path.join(root, "posteriors.tif")
+                json_path = os.path.join(root, "posteriors.json")
+                remap_geotiff_and_json(geotiff_path, json_path)
+
+    print("[PIPELINE] Remapping completed.")
 
     # --------------------------------------------------
     # CLEANUP INTERMEDIATE FILES
