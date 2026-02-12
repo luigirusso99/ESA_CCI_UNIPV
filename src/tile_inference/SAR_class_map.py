@@ -202,22 +202,9 @@ def update_json_classes_from_classified(json_path: str, classified_path: str):
         classified = src.read(1)
 
     unique_molca = np.unique(classified)
-    unique_molca = unique_molca[unique_molca != 0]  # remove nodata
     unique_molca = unique_molca.tolist()
 
     print("  MOLCA classes detected in classified:", unique_molca)
-
-    # --------------------------------------------------
-    # 2) Convert to ESA‑CCI HRLC codes
-    # --------------------------------------------------
-    present_hrlc = set()
-    for c in unique_molca:
-        if c in MOLCA_TO_CCI_BAND_MAP:
-            present_hrlc.update(MOLCA_TO_CCI_BAND_MAP[c])
-
-    present_hrlc = sorted(list(present_hrlc))
-
-    print("  HRLC classes inferred:", present_hrlc)
 
     # --------------------------------------------------
     # 3) Update JSON metadata
@@ -225,8 +212,8 @@ def update_json_classes_from_classified(json_path: str, classified_path: str):
     with open(json_path, "r") as f:
         metadata = json.load(f)
 
-    metadata["SAR_class"] = present_hrlc
-    metadata["channel_num"] = len(present_hrlc)
+    metadata["SAR_class"] = unique_molca
+    metadata["channel_num"] = len(unique_molca)
     metadata["Class_update"] = "Derived from classified map (MOLCA→HRLC)"
 
     with open(json_path, "w") as f:
