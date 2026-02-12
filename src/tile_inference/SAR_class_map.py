@@ -163,3 +163,73 @@ def remap_geotiff_and_json(geotiff_path: str, json_path: str):
         json.dump(metadata, f, indent=4)
 
     print("[CCI REMAP] GeoTIFF and JSON successfully updated.")
+
+
+# =====================================================
+# OPTIONAL POST-UPDATE USING CLASSIFIED MAP (MOLCA → HRLC)
+# =====================================================
+
+def update_json_classes_from_classified(json_path: str, classified_path: str):
+    """
+    Supplementary utility.
+    Reads classified MOLCA raster, detects present classes,
+    converts them to ESA‑CCI HRLC codes and updates JSON.
+
+    Does NOT modify GeoTIFF. Only JSON metadata is updated.
+    """
+
+    print(f"[CCI JSON UPDATE] Using classified map: {classified_path}")
+
+    # MOLCA → HRLC mapping (final agreed law)
+    MOLCA_TO_CCI_BAND_MAP = {
+        1: [10,20,30,40],
+        2: [50,60],
+        3: [70],
+        4: [80],
+        5: [90,100],
+        6: [110],
+        7: [120],
+        8: [130],
+        14: [141],
+        15: [142],
+        10: [150],
+    }
+
+    # --------------------------------------------------
+    # 1) Load classified raster and detect MOLCA classes
+    # --------------------------------------------------
+    with rasterio.open(classified_path) as src:
+        classified = src.read(1)
+
+    unique_molca = np.unique(classified)
+    unique_molca = unique_molca[unique_molca != 0]  # remove nodata
+    unique_molca = unique_molca.tolist()
+
+    print("  MOLCA classes detected in classified:", unique_molca)
+
+    # --------------------------------------------------
+    # 2) Convert to ESA‑CCI HRLC codes
+    # --------------------------------------------------
+    present_hrlc = set()
+    for c in unique_molca:
+        if c in MOLCA_TO_CCI_BAND_MAP:
+            present_hrlc.update(MOLCA_TO_CCI_BAND_MAP[c])
+
+    present_hrlc = sorted(list(present_hrlc))
+
+    print("  HRLC classes inferred:", present_hrlc)
+
+    # --------------------------------------------------
+    # 3) Update JSON metadata
+    # --------------------------------------------------
+    with open(json_path, "r") as f:
+        metadata = json.load(f)
+
+    metadata["SAR_class"] = present_hrlc
+    metadata["channel_num"] = len(present_hrlc)
+    metadata["Class_update"] = "Derived from classified map (MOLCA→HRLC)"
+
+    with open(json_path, "w") as f:
+        json.dump(metadata, f, indent=4)
+
+    print("[CCI JSON UPDATE] JSON successfully updated from classified map.")

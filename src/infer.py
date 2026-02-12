@@ -21,7 +21,7 @@ import subprocess
 import shutil
 
 from src.tile_inference.config import load_inference_config
-from src.tile_inference.SAR_class_map import remap_geotiff_and_json
+from src.tile_inference.SAR_class_map import remap_geotiff_and_json, update_json_classes_from_classified
 
 
 # --------------------------------------------------
@@ -338,7 +338,19 @@ def main():
             print(f"  TIFF: {geotiff_path}")
             print(f"  JSON: {json_path}")
 
+            # 1) Apply UNIGE posterior remapping
             remap_geotiff_and_json(geotiff_path, json_path)
+
+            # 2) OPTIONAL: update JSON classes using classified map if present
+            classified_name = tif_name.replace("_posteriors.tif", "_classified.tif")
+            classified_path = os.path.join(root, classified_name)
+
+            if os.path.exists(classified_path):
+                print(f"[PIPELINE] Updating JSON classes using classified map: {classified_path}")
+                update_json_classes_from_classified(json_path, classified_path)
+            else:
+                print(f"[WARNING] Classified map not found for {geotiff_path}, JSON classes not updated.")
+
             remapped_counter += 1
 
     if remapped_counter == 0:
