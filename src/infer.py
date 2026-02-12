@@ -319,9 +319,20 @@ def main():
         # Skip DL intermediate outputs
         if "_intermediate" in root:
             continue
-        if "posteriors.tif" in files and "posteriors.json" in files:
-            geotiff_path = os.path.join(root, "posteriors.tif")
-            json_path = os.path.join(root, "posteriors.json")
+
+        # Look for any *_posteriors.tif produced by merging
+        tif_candidates = [f for f in files if f.endswith("_posteriors.tif")]
+
+        for tif_name in tif_candidates:
+            geotiff_path = os.path.join(root, tif_name)
+
+            # Expected paired JSON has the same prefix
+            json_name = tif_name.replace("_posteriors.tif", "_posteriors.json")
+            json_path = os.path.join(root, json_name)
+
+            if not os.path.exists(json_path):
+                print(f"[WARNING] JSON not found for {geotiff_path}, skipping.")
+                continue
 
             print("[PIPELINE] Remapping target found:")
             print(f"  TIFF: {geotiff_path}")
