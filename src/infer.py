@@ -305,25 +305,38 @@ def main():
         run_merging("no_seasonality", dl_outputs, cfg, base_out)
 
     # --------------------------------------------------
-    # FINAL MANDATORY MOLCA → CCI REMAPPING
+    # Robust search of all remapping targets under base_out
     # --------------------------------------------------
-    print("[PIPELINE] Applying final MOLCA→CCI remapping...")
+    remapped_counter = 0
+    search_root = base_out
 
-    modes = []
-    if run_seas:
-        modes.append("seasonality")
-    if run_no_seas:
-        modes.append("no_seasonality")
+    print(f"[PIPELINE] Searching recursively for posteriors under: {search_root}")
 
-    for mode in modes:
-        mode_dir = os.path.join(base_out, mode)
-        for root, _, files in os.walk(mode_dir):
-            if "posteriors.tif" in files and "posteriors.json" in files:
-                geotiff_path = os.path.join(root, "posteriors.tif")
-                json_path = os.path.join(root, "posteriors.json")
-                remap_geotiff_and_json(geotiff_path, json_path)
+    if not os.path.isdir(search_root):
+        raise RuntimeError(f"[PIPELINE ERROR] Output directory not found: {search_root}")
 
-    print("[PIPELINE] Remapping completed.")
+    for root, dirs, files in os.walk(search_root):
+        # Skip DL intermediate outputs
+        if "_intermediate" in root:
+            continue
+        if "posteriors.tif" in files and "posteriors.json" in files:
+            geotiff_path = os.path.join(root, "posteriors.tif")
+            json_path = os.path.join(root, "posteriors.json")
+
+            print("[PIPELINE] Remapping target found:")
+            print(f"  TIFF: {geotiff_path}")
+            print(f"  JSON: {json_path}")
+
+            remap_geotiff_and_json(geotiff_path, json_path)
+            remapped_counter += 1
+
+    if remapped_counter == 0:
+        raise RuntimeError(
+            "[PIPELINE ERROR] No posteriors.tif were found anywhere under base_out. "
+            "Check merging output structure or filenames."
+        )
+
+    print(f"[PIPELINE] Remapping completed. Files processed: {remapped_counter}")
 
     # --------------------------------------------------
     # CLEANUP INTERMEDIATE FILES
