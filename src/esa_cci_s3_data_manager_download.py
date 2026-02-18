@@ -301,6 +301,48 @@ def main():
             # Create base features folder
             features_path.mkdir(parents=True, exist_ok=True)
 
+            # ---- PRE-CHECK ON S3 (DO NOT DOWNLOAD IF INCOMPLETE) ----
+            seasonal_s3_path = build_s3_seasonal_path(year, tile)
+            coreg_s3_path = build_s3_coreg_path(year, tile)
+
+            print("\n🔎 Checking availability of required inputs on S3...")
+
+            # Count seasonal features (excluding VARIANCE)
+            seasonal_ls = subprocess.check_output(
+                ["aws", "s3", "ls", seasonal_s3_path],
+                text=True
+            ).splitlines()
+
+            seasonal_s3_files = [
+                line.split()[-1]
+                for line in seasonal_ls
+                if line.endswith(".tif") and "_VARIANCE.tif" not in line
+            ]
+
+            # Count superimages in coreg
+            coreg_ls = subprocess.check_output(
+                ["aws", "s3", "ls", coreg_s3_path],
+                text=True
+            ).splitlines()
+
+            superimage_s3_files = [
+                line.split()[-1]
+                for line in coreg_ls
+                if line.endswith(f"{tile}_autumn_{POLARIZATION}_{year}_registered.tif")
+                or line.endswith(f"{tile}_spring_{POLARIZATION}_{year}_registered.tif")
+                or line.endswith(f"{tile}_summer_{POLARIZATION}_{year}_registered.tif")
+                or line.endswith(f"{tile}_winter_{POLARIZATION}_{year}_registered.tif")
+            ]
+
+            if len(seasonal_s3_files) != 24 or len(superimage_s3_files) != 4:
+                print("\n⚠ Input data incomplete on S3.")
+                print(f"   Seasonal features found on S3: {len(seasonal_s3_files)} (expected 24)")
+                print(f"   Superimages found on S3: {len(superimage_s3_files)} (expected 4)")
+                print("   Skipping this tile and moving to the next one.\n")
+                continue
+
+            print("✔ All required inputs available on S3. Proceeding with download.\n")
+
             # ---- SYNC seasonal_features (exclude VARIANCE) ----
             seasonal_s3_path = build_s3_seasonal_path(year, tile)
             print(f"\n⬇ Syncing seasonal features (excluding VARIANCE) from:\n{seasonal_s3_path}")
@@ -327,30 +369,6 @@ def main():
                 ],
                 check=True
             )
-
-            # ---- VALIDATION: CHECK EXPECTED NUMBER OF FEATURES ----
-            seasonal_files = [
-                f for f in features_path.glob("*_registered_*.tif")
-                if "_VARIANCE" not in f.name
-            ]
-
-            superimage_files = list(
-                features_path.glob(f"{tile}_*_vh_{year}_registered.tif")
-            )
-
-            seasonal_count = len(seasonal_files)
-            superimage_count = len(superimage_files)
-
-            if seasonal_count != 24 or superimage_count != 4:
-                print("\nInput data incomplete.")
-                print(f"   Seasonal features found: {seasonal_count} (expected 24)")
-                print(f"   Superimages found: {superimage_count} (expected 4)")
-                print("   Data might not have been fully uploaded by e-GEOS.")
-                print("   Aborting pipeline for this tile.\n")
-                raise RuntimeError("Incomplete input data on S3. Cannot proceed.")
-
-            total_features = seasonal_count + superimage_count
-            print(f"\n Found {total_features} features (24 seasonal + 4 superimages). Proceeding.\n")
 
             # ---- RENAME FEATURES TO FINAL ESA-CCI SCHEMA ----
             rename_downloaded_features(features_path, year, tile)
