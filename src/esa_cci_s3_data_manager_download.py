@@ -314,8 +314,43 @@ def main():
                 check=True
             )
 
-            # ---- SYNC coreg ----
-            aws_sync(build_s3_coreg_path(year, tile), features_path)
+            # ---- SYNC coreg (ONLY 4 seasonal superimages *_registered.tif) ----
+            coreg_s3_path = build_s3_coreg_path(year, tile)
+            print(f"\n⬇ Syncing ONLY seasonal superimages from:\n{coreg_s3_path}")
+            subprocess.run(
+                [
+                    "aws", "s3", "sync",
+                    coreg_s3_path,
+                    str(features_path),
+                    "--exclude", "*",
+                    "--include", f"{tile}_*_vh_{year}_registered.tif"
+                ],
+                check=True
+            )
+
+            # ---- VALIDATION: CHECK EXPECTED NUMBER OF FEATURES ----
+            seasonal_files = [
+                f for f in features_path.glob("*_registered_*.tif")
+                if "_VARIANCE" not in f.name
+            ]
+
+            superimage_files = list(
+                features_path.glob(f"{tile}_*_vh_{year}_registered.tif")
+            )
+
+            seasonal_count = len(seasonal_files)
+            superimage_count = len(superimage_files)
+
+            if seasonal_count != 24 or superimage_count != 4:
+                print("\nInput data incomplete.")
+                print(f"   Seasonal features found: {seasonal_count} (expected 24)")
+                print(f"   Superimages found: {superimage_count} (expected 4)")
+                print("   Data might not have been fully uploaded by e-GEOS.")
+                print("   Aborting pipeline for this tile.\n")
+                raise RuntimeError("Incomplete input data on S3. Cannot proceed.")
+
+            total_features = seasonal_count + superimage_count
+            print(f"\n Found {total_features} features (24 seasonal + 4 superimages). Proceeding.\n")
 
             # ---- RENAME FEATURES TO FINAL ESA-CCI SCHEMA ----
             rename_downloaded_features(features_path, year, tile)
