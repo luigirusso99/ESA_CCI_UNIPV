@@ -301,8 +301,18 @@ def main():
             # Create base features folder
             features_path.mkdir(parents=True, exist_ok=True)
 
-            # ---- SYNC seasonal_features ----
-            aws_sync(build_s3_seasonal_path(year, tile), features_path)
+            # ---- SYNC seasonal_features (exclude VARIANCE) ----
+            seasonal_s3_path = build_s3_seasonal_path(year, tile)
+            print(f"\n⬇ Syncing seasonal features (excluding VARIANCE) from:\n{seasonal_s3_path}")
+            subprocess.run(
+                [
+                    "aws", "s3", "sync",
+                    seasonal_s3_path,
+                    str(features_path),
+                    "--exclude", "*_VARIANCE.tif"
+                ],
+                check=True
+            )
 
             # ---- SYNC coreg ----
             aws_sync(build_s3_coreg_path(year, tile), features_path)
