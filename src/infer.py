@@ -252,15 +252,22 @@ def main():
     cfg = enforce_output_identifiers_from_cli(cfg, args)
 
     # --------------------------------------------------
-    # Synchronize tile identifier across config sections
-    # Ensure DL stage uses CLI-provided tile/year instead of YAML defaults
+    # Synchronize identifiers across config sections (DO NOT overwrite data.tile dict)
+    # Keep legacy alias consistent and optionally store tile id for downstream use.
     # --------------------------------------------------
     if "output" in cfg and "identifiers" in cfg["output"]:
         ids = cfg["output"]["identifiers"]
-        if "data" in cfg:
-            cfg["data"]["tile"] = ids.get("tile")
-        # Keep legacy alias consistent as well
+
+        # Legacy alias used by some downstream components
         cfg["tile"] = ids.get("tile")
+
+        # Preserve data.tile structure (it must stay a dict holding feature_dir, etc.)
+        if "data" in cfg and isinstance(cfg.get("data", {}).get("tile"), dict):
+            # Store tile id as an extra field (harmless if unused)
+            cfg["data"]["tile"]["tile_id"] = ids.get("tile")
+            cfg["data"]["tile"]["year"] = ids.get("year")
+            cfg["data"]["tile"]["area"] = ids.get("area")
+            cfg["data"]["tile"]["source"] = ids.get("source")
 
     # --------------------------------------------------
     # RE-BUILD LEGACY OUTPUT IDENTIFIERS AFTER CLI OVERRIDES
@@ -299,13 +306,7 @@ def main():
 
     print("\n[DEBUG] FINAL CONFIG USED FOR DL INFERENCE")
     print(f"  polarization_mode : {cfg['data']['polarization_mode']}")
-    # Robust handling: data.tile may be either dict or string
-    tile_section = cfg.get("data", {}).get("tile")
-    if isinstance(tile_section, dict):
-        feature_dir_debug = tile_section.get("feature_dir")
-    else:
-        feature_dir_debug = tile_section  # already a string path
-
+    feature_dir_debug = cfg.get("data", {}).get("tile", {}).get("feature_dir")
     print(f"  feature_dir       : {feature_dir_debug}")
     print(f"  checkpoint        : {cfg['model']['checkpoints'][cfg['data']['polarization_mode']]}")
     print(f"  output_base_dir   : {cfg['output']['base_dir']}")
