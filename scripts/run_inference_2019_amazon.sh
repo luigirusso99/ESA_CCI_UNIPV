@@ -17,7 +17,7 @@ else
     exit 1
 fi
 
-TILES=("18MYS" "19LEL")
+TILES=("18MYS" "20NQJ")
 
 for TILE in "${TILES[@]}"; do
     echo "======================================"
@@ -26,17 +26,17 @@ for TILE in "${TILES[@]}"; do
 
     python -m src.infer \
         -c configs/inference.yaml \
-        --feature-dir /Users/luigi/Downloads/input_features_ESA_CCI/static/2019/Amazon/${TILE}/S1/features \
+        --feature-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_egeos/input/static/2019/Amazon/${TILE}/S1/features \
         --polarization VH \
-        --checkpoint /Users/luigi/Downloads/ESA_CCI_WEIGHTS_GIGI/amazon/best_model.pt \
-        --output-base-dir /Users/luigi/Downloads/output \
+        --checkpoint /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_cls_whts_and_sampler_jstars_and_50_tiles_merged/amazonia/best_model.pt \
+        --output-base-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_egeos/output \
         --type static \
         --year 2019 \
         --area Amazon \
         --tile ${TILE} \
         --source S1 \
         --run-seasonality \
-        --seasonality-config /Users/luigi/Downloads/input_features_ESA_CCI/static/2019/Amazon/${TILE}/S1/water_extractor_RF/water_seasonality_input/merge_config.json \
+        --seasonality-config /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_egeos/input/static/2019/Amazon/${TILE}/S1/water_extractor_RF/water_seasonality_input/merge_config.json \
     || {
         echo "Tile $TILE failed. Continuing..."
         continue

@@ -252,6 +252,17 @@ def main():
     cfg = enforce_output_identifiers_from_cli(cfg, args)
 
     # --------------------------------------------------
+    # Synchronize tile identifier across config sections
+    # Ensure DL stage uses CLI-provided tile/year instead of YAML defaults
+    # --------------------------------------------------
+    if "output" in cfg and "identifiers" in cfg["output"]:
+        ids = cfg["output"]["identifiers"]
+        if "data" in cfg:
+            cfg["data"]["tile"] = ids.get("tile")
+        # Keep legacy alias consistent as well
+        cfg["tile"] = ids.get("tile")
+
+    # --------------------------------------------------
     # RE-BUILD LEGACY OUTPUT IDENTIFIERS AFTER CLI OVERRIDES
     # --------------------------------------------------
     # This ensures that file naming (e.g., S1_18MYS_2024_*) follows
