@@ -204,17 +204,16 @@ def download_and_handle_water(s3_path: str, local_path: Path, tile: str, mode: s
 
 def create_merge_config(path: Path, ids: dict, year: int, tile: str, mode: str):
 
-    image_base = (
-        f"{BASE_LOCAL_DIR}/{ids['type']}/{year}/{ids['area']}/"
-        f"{tile}/{ids['source']}/water_extractor_RF/"
-    )
-
     if mode == "seasonal":
 
-        image_path = (
-            image_base +
-            f"water_seasonality_input/{tile}_seasonal_water_map_clean_1.tif"
-        )
+        expected_name = f"{tile}_water_seasonality_masked.tif"
+        tif_files = list(path.glob(expected_name))
+        if len(tif_files) != 1:
+            raise RuntimeError(
+                f"Expected seasonal water mask '{expected_name}' in {path}, "
+                f"found {len(tif_files)} matching files."
+            )
+        image_path = str(tif_files[0].resolve())
 
         config = {
             "water": {
@@ -239,10 +238,14 @@ def create_merge_config(path: Path, ids: dict, year: int, tile: str, mode: str):
 
     else:
 
-        image_path = (
-            image_base +
-            f"water_no_seasonality_input/{tile}_seasonal_water_map_clean_1.tif"
-        )
+        expected_name = f"{tile}_water_no_seasonality_masked.tif"
+        tif_files = list(path.glob(expected_name))
+        if len(tif_files) != 1:
+            raise RuntimeError(
+                f"Expected no-seasonality water mask '{expected_name}' in {path}, "
+                f"found {len(tif_files)} matching files."
+            )
+        image_path = str(tif_files[0].resolve())
 
         config = {
             "water": {
@@ -334,10 +337,48 @@ def main():
                 or line.endswith(f"{tile}_winter_{POLARIZATION}_{year}_registered.tif")
             ]
 
-            if len(seasonal_s3_files) != 24 or len(superimage_s3_files) != 4:
+            # ---- Check water map presence on S3 (depending on CLI flags) ----
+            water_s3_path = build_s3_water_path(identifiers, year, tile)
+
+            try:
+                water_ls = subprocess.check_output(
+                    ["aws", "s3", "ls", water_s3_path],
+                    text=True
+                ).splitlines()
+            except subprocess.CalledProcessError:
+                print("\n⚠ Water S3 path not found.")
+                print("   Skipping this tile and moving to the next one.\n")
+                continue
+
+            expected_water_files = []
+
+            if args.seasonality_input:
+                expected_water_files.append(
+                    f"{tile}_water_seasonality_masked.tif"
+                )
+
+            if args.no_seasonality_input:
+                expected_water_files.append(
+                    f"{tile}_water_no_seasonality_masked.tif"
+                )
+
+            water_s3_files = [line.split()[-1] for line in water_ls]
+
+            missing_water = [
+                fname for fname in expected_water_files
+                if fname not in water_s3_files
+            ]
+
+            if (
+                len(seasonal_s3_files) != 24
+                or len(superimage_s3_files) != 4
+                or len(missing_water) > 0
+            ):
                 print("\n⚠ Input data incomplete on S3.")
                 print(f"   Seasonal features found on S3: {len(seasonal_s3_files)} (expected 24)")
                 print(f"   Superimages found on S3: {len(superimage_s3_files)} (expected 4)")
+                if len(missing_water) > 0:
+                    print(f"   Missing water maps on S3: {missing_water}")
                 print("   Skipping this tile and moving to the next one.\n")
                 continue
 
