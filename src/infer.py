@@ -92,57 +92,19 @@ def override_cfg(cfg: dict, args) -> dict:
     if args.polarization:
         cfg["data"]["polarization_mode"] = args.polarization
 
-    # Model checkpoint override
+    # Model checkpoint override (CLI is mandatory)
     if args.checkpoint:
-        pol = cfg["data"]["polarization_mode"]
         if "model" not in cfg:
             raise KeyError("Missing 'model' section in config")
-        if "checkpoints" not in cfg["model"]:
-            raise KeyError("Missing 'model.checkpoints' section in config")
-        cfg["model"]["checkpoints"][pol] = args.checkpoint
+        cfg["model"]["checkpoint"] = args.checkpoint
 
-    # Output structure
-    if args.output_base_dir:
-        cfg["output"]["base_dir"] = args.output_base_dir
-    if args.type:
-        cfg["output"]["identifiers"]["type"] = args.type
-    if args.year:
-        cfg["output"]["identifiers"]["year"] = args.year
-    if args.area:
-        cfg["output"]["identifiers"]["area"] = args.area
-    if args.tile:
-        cfg["output"]["identifiers"]["tile"] = args.tile
-    if args.source:
-        cfg["output"]["identifiers"]["source"] = args.source
-
+    # Store merge configs directly from CLI
+    cfg.setdefault("cli", {})
     if args.seasonality_config:
-        cfg["water"]["seasonality"]["merge_config"] = args.seasonality_config
+        cfg["cli"]["seasonality_config"] = args.seasonality_config
     if args.no_seasonality_config:
-        cfg["water"]["no_seasonality"]["merge_config"] = args.no_seasonality_config
+        cfg["cli"]["no_seasonality_config"] = args.no_seasonality_config
 
-    return cfg
-
-
-def enforce_output_identifiers_from_cli(cfg: dict, args) -> dict:
-    """
-    Ensure that output.identifiers values provided via CLI
-    always override YAML values.
-    """
-    ids = cfg.get("output", {}).get("identifiers", {})
-
-    cli_map = {
-        "type": args.type,
-        "year": args.year,
-        "area": args.area,
-        "tile": args.tile,
-        "source": args.source,
-    }
-
-    for key, value in cli_map.items():
-        if value is not None:
-            ids[key] = value
-
-    cfg["output"]["identifiers"] = ids
     return cfg
 
 
@@ -194,8 +156,9 @@ def run_merging(
     """
     mode: 'seasonality' | 'no_seasonality'
     """
-    water_cfg = cfg["water"][mode]
-    merge_cfg = water_cfg["merge_config"]
+    merge_cfg = cfg.get("cli", {}).get(f"{mode}_config")
+    if merge_cfg is None:
+        raise ValueError(f"Missing CLI merge config for {mode}.")
 
     out_dir = os.path.join(base_out, mode)
     os.makedirs(out_dir, exist_ok=True)
@@ -237,70 +200,20 @@ def main():
     if "preprocessing" in cfg:
         cfg["normalization"] = cfg["preprocessing"].get("normalization")
 
-    if "output" in cfg and "identifiers" in cfg["output"]:
-        cfg["output_legacy"] = {
-            "base_dir": cfg["output"].get("base_dir"),
-            "type": cfg["output"]["identifiers"].get("type"),
-            "year": cfg["output"]["identifiers"].get("year"),
-            "area": cfg["output"]["identifiers"].get("area"),
-            "tile": cfg["output"]["identifiers"].get("tile"),
-            "source": cfg["output"]["identifiers"].get("source"),
-        }
-
     # --- Override with CLI ---
     cfg = override_cfg(cfg, args)
-    cfg = enforce_output_identifiers_from_cli(cfg, args)
 
-    # --------------------------------------------------
-    # Synchronize identifiers across config sections (DO NOT overwrite data.tile dict)
-    # Keep legacy alias consistent and optionally store tile id for downstream use.
-    # --------------------------------------------------
-    if "output" in cfg and "identifiers" in cfg["output"]:
-        ids = cfg["output"]["identifiers"]
+    # --- Build output dirs strictly from CLI ---
+    if not all([args.output_base_dir, args.type, args.year, args.area, args.tile, args.source]):
+        raise ValueError("All output identifiers must be provided via CLI.")
 
-        # Legacy alias used by some downstream components
-        cfg["tile"] = ids.get("tile")
-
-        # Preserve data.tile structure (it must stay a dict holding feature_dir, etc.)
-        if "data" in cfg and isinstance(cfg.get("data", {}).get("tile"), dict):
-            # Store tile id as an extra field (harmless if unused)
-            cfg["data"]["tile"]["tile_id"] = ids.get("tile")
-            cfg["data"]["tile"]["year"] = ids.get("year")
-            cfg["data"]["tile"]["area"] = ids.get("area")
-            cfg["data"]["tile"]["source"] = ids.get("source")
-
-    # --------------------------------------------------
-    # RE-BUILD LEGACY OUTPUT IDENTIFIERS AFTER CLI OVERRIDES
-    # --------------------------------------------------
-    # This ensures that file naming (e.g., S1_18MYS_2024_*) follows
-    # the CLI-provided identifiers and not the original YAML values.
-    if "output" in cfg and "identifiers" in cfg["output"]:
-        cfg["output_legacy"] = {
-            "base_dir": cfg["output"].get("base_dir"),
-            "type": cfg["output"]["identifiers"].get("type"),
-            "year": cfg["output"]["identifiers"].get("year"),
-            "area": cfg["output"]["identifiers"].get("area"),
-            "tile": cfg["output"]["identifiers"].get("tile"),
-            "source": cfg["output"]["identifiers"].get("source"),
-        }
-
-    required_ids = ["type", "year", "area", "tile", "source"]
-    for k in required_ids:
-        if cfg["output"]["identifiers"].get(k) is None:
-            raise ValueError(
-                f"[infer.py] Missing output identifier '{k}'. "
-                "Specify it either in inference.yaml or via CLI."
-            )
-
-    # --- Output dirs ---
-    # Recompute base_out and intermediate_dir strictly from final cfg["output"]["identifiers"]
     base_out = os.path.join(
-        cfg["output"]["base_dir"],
-        cfg["output"]["identifiers"]["type"],
-        str(cfg["output"]["identifiers"]["year"]),
-        cfg["output"]["identifiers"]["area"],
-        cfg["output"]["identifiers"]["tile"],
-        cfg["output"]["identifiers"]["source"],
+        args.output_base_dir,
+        args.type,
+        str(args.year),
+        args.area,
+        args.tile,
+        args.source,
     )
     intermediate_dir = os.path.join(base_out, "_intermediate")
 
@@ -308,30 +221,18 @@ def main():
     print(f"  polarization_mode : {cfg['data']['polarization_mode']}")
     feature_dir_debug = cfg.get("data", {}).get("tile", {}).get("feature_dir")
     print(f"  feature_dir       : {feature_dir_debug}")
-    print(f"  checkpoint        : {cfg['model']['checkpoints'][cfg['data']['polarization_mode']]}")
-    print(f"  output_base_dir   : {cfg['output']['base_dir']}")
+    print(f"  checkpoint        : {cfg['model']['checkpoint']}")
+    print(f"  output_base_dir   : {args.output_base_dir}")
     print(f"  resolved intermediate_dir : {intermediate_dir}")
 
     # --- DL inference ---
     dl_outputs = run_dl_inference(cfg, intermediate_dir)
 
     # --- Decide modes (CLI MUST override YAML) ---
-    # If CLI flags are provided, they take absolute priority over YAML.
-    if args.run_seasonality:
-        cfg["water"]["seasonality"]["enabled"] = True
-    if args.run_no_seasonality:
-        cfg["water"]["no_seasonality"]["enabled"] = True
+    run_seas = args.run_seasonality
+    run_no_seas = args.run_no_seasonality
 
-    # If user explicitly asks only one mode, disable the other
-    if args.run_no_seasonality and not args.run_seasonality:
-        cfg["water"]["seasonality"]["enabled"] = False
-    if args.run_seasonality and not args.run_no_seasonality:
-        cfg["water"]["no_seasonality"]["enabled"] = False
-
-    run_seas = cfg["water"]["seasonality"]["enabled"]
-    run_no_seas = cfg["water"]["no_seasonality"]["enabled"]
-
-        # --- Merging ---
+    # --- Merging ---
     if run_seas:
         run_merging("seasonality", dl_outputs, cfg, base_out)
 

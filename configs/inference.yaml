@@ -38,36 +38,6 @@ data:
   # Temporal stack
   n_features: 28
 
-  # Tile input
-  tile:
-    feature_dir: path/to/sar/input_features
-
-# =====================================================
-# OUTPUT STRUCTURE
-# =====================================================
-# This block defines the final output directory structure
-output:
-  base_dir: path/to/base_dir_output
-
-  identifiers:
-    type: static            # static | historical
-    year: 2024
-    area: Amazon            # Africa | Amazon | Siberia
-    tile: 22KCB
-    source: S1              # S1 | ENVISAT | ERS
-
-# =====================================================
-# WATER MERGING (OPTIONAL, USED BY pipeline.py)
-# =====================================================
-water:
-  seasonality:
-    enabled: true
-    merge_config: path/to/water_seasonality_input/merge_config.json
-
-  no_seasonality:
-    enabled: false
-    merge_config: path/to/water_no_seasonality_input/merge_config_no_seasonality.json
-
 # =====================================================
 # PATCHING / INFERENCE STRATEGY
 # =====================================================
@@ -90,11 +60,6 @@ preprocessing:
 model:
   num_classes: 11
   feature_size: 48
-
-  checkpoints:
-    VH:    path/to/checkpoint_VH/region/best_model.pt
-    VV:    path/to/checkpoint_VH/region/best_model.pt
-    VH_VV: path/to/checkpoint_VH/region/best_model.pt
 
   expected_channels:
     VH: 28
