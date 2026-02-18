@@ -4,37 +4,6 @@ from pathlib import Path
 
 
 # --------------------------------------------------
-# Output paths builder (new structured output block)
-# --------------------------------------------------
-def build_output_paths(cfg: dict):
-    out = cfg["output"]
-    ids = out["identifiers"]
-
-    base = (
-        Path(out["base_dir"])
-        / ids["type"]
-        / str(ids["year"])
-        / ids["area"]
-        / ids["tile"]
-        / ids["source"]
-    )
-
-    base.mkdir(parents=True, exist_ok=True)
-
-    source = ids["source"]
-    tile = ids["tile"]
-    year = ids["year"]
-
-    filenames = {
-        "classified_tif": f"{source}_{tile}_{year}_classified.tif",
-        "posteriors_tif": f"{source}_{tile}_{year}_posteriors.tif",
-        "posteriors_json": f"{source}_{tile}_{year}_posteriors.json",
-    }
-
-    return base, filenames
-
-
-# --------------------------------------------------
 # Config loader (harmonized with new inference.yaml)
 # --------------------------------------------------
 def load_inference_config(path: str) -> dict:
@@ -74,9 +43,6 @@ def load_inference_config(path: str) -> dict:
             f"expected {expected}, got {n_channels}"
         )
 
-    # Select checkpoint for this polarization
-    model["checkpoint"] = model["checkpoints"][mode]
-
     # --------------------------------------------------
     # PATCHING SANITY CHECKS
     # --------------------------------------------------
@@ -99,24 +65,6 @@ def load_inference_config(path: str) -> dict:
     cfg["bands"] = band_ids
     cfg["n_channels"] = n_channels
 
-    cfg["tile"] = data["tile"]
     cfg["normalization"] = cfg["preprocessing"]["normalization"]
-
-    # Legacy flat output view (used by existing code paths)
-    cfg["output_legacy"] = {
-        "base_dir": cfg["output"]["base_dir"],
-        "type": cfg["output"]["identifiers"]["type"],
-        "year": cfg["output"]["identifiers"]["year"],
-        "area": cfg["output"]["identifiers"]["area"],
-        "tile": cfg["output"]["identifiers"]["tile"],
-        "source": cfg["output"]["identifiers"]["source"],
-    }
-
-    # ALSO expose flat output fields for legacy code (e.g. main.py)
-    cfg["output"]["type"] = cfg["output"]["identifiers"]["type"]
-    cfg["output"]["year"] = cfg["output"]["identifiers"]["year"]
-    cfg["output"]["area"] = cfg["output"]["identifiers"]["area"]
-    cfg["output"]["tile"] = cfg["output"]["identifiers"]["tile"]
-    cfg["output"]["source"] = cfg["output"]["identifiers"]["source"]
 
     return cfg

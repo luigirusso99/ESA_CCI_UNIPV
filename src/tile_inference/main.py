@@ -42,35 +42,11 @@ def main(cfg_override: Optional[dict] = None):
     legend = load_legend("configs/legend.yaml")
 
     # --------------------------------------------------
-    # FORCE CLI/PARSER OVERRIDES ON OUTPUT IDENTIFIERS
+    # OUTPUT PATH (from CLI via infer.py)
     # --------------------------------------------------
-    # Support both legacy YAML structure and parser-overridden flat structure.
-    # If `output.identifiers` exists (YAML), merge it into `output` only for
-    # missing keys. CLI overrides passed via cfg_override must always win.
-    if "output" in cfg and isinstance(cfg["output"], dict):
-        identifiers = cfg["output"].get("identifiers", {})
-        for k, v in identifiers.items():
-            # Do NOT overwrite values already injected by CLI/parser
-            cfg["output"].setdefault(k, v)
-
-        # remove nested block to avoid ambiguity downstream
-        if "identifiers" in cfg["output"]:
-            del cfg["output"]["identifiers"]
-
-    # --------------------------------------------------
-    # OUTPUT PATH (rigid structure)
-    # --------------------------------------------------
-    out_base_dir = cfg['output']['base_dir']
-    out_cfg = cfg["output"]
-
-    out_dir = os.path.join(
-        out_base_dir,
-        out_cfg["type"],
-        str(out_cfg["year"]),
-        out_cfg["area"],
-        out_cfg["tile"],
-        out_cfg["source"],
-    )
+    out_dir = cfg.get("cli", {}).get("intermediate_dir")
+    if out_dir is None:
+        raise ValueError("Missing CLI intermediate_dir in config.")
     os.makedirs(out_dir, exist_ok=True)
 
     # --------------------------------------------------
@@ -88,7 +64,9 @@ def main(cfg_override: Optional[dict] = None):
     )
 
     pol = cfg["polarization_mode"]
-    ckpt = cfg["model"]["checkpoints"][pol]
+    ckpt = cfg["model"].get("checkpoint")
+    if ckpt is None:
+        raise ValueError("Checkpoint must be provided via CLI.")
 
     print(f"[MAIN] Loading checkpoint ({pol}): {ckpt}")
 
@@ -107,7 +85,7 @@ def main(cfg_override: Optional[dict] = None):
     # FEATURE READER + INFERENCE
     # --------------------------------------------------
     with FeatureWindowReader(
-        feature_dir=cfg["data"]["tile"]["feature_dir"],
+        feature_dir=cfg["cli"]["feature_dir"],
         n_features=int(cfg["data"]["n_features"]),
     ) as reader:
 
@@ -137,9 +115,15 @@ def main(cfg_override: Optional[dict] = None):
     # --------------------------------------------------
     # OUTPUT FILENAMES
     # --------------------------------------------------
-    src = out_cfg["source"]
-    tile = out_cfg["tile"]
-    year = out_cfg["year"]
+    meta = cfg.get("cli", {})
+    src = meta.get("source")
+    tile = meta.get("tile")
+    year = meta.get("year")
+    area = meta.get("area")
+    typ = meta.get("type")
+
+    if not all([src, tile, year, area, typ]):
+        raise ValueError("Missing CLI identifiers for output naming.")
 
     classified_name = f"{src}_{tile}_{year}_classified.tif"
     posteriors_name = f"{src}_{tile}_{year}_posteriors.tif"
@@ -156,14 +140,14 @@ def main(cfg_override: Optional[dict] = None):
         out_path=classified_path,
         pred=pred,
         reference_profile=reader.profile,
-        feature_dir=cfg["data"]["tile"]["feature_dir"],
+        feature_dir=cfg["cli"]["feature_dir"],
     )
 
     write_posteriors_uint8_tif(
         out_path=posteriors_path,
         prob_u8=prob_u8,
         reference_profile=reader.profile,
-        feature_dir=cfg["data"]["tile"]["feature_dir"],
+        feature_dir=cfg["cli"]["feature_dir"],
     )
 
     # --------------------------------------------------
@@ -175,9 +159,9 @@ def main(cfg_override: Optional[dict] = None):
 
     json_meta = {
         "year": year,
-        "area": out_cfg["area"],
+        "area": area,
         "tile": tile,
-        "type": out_cfg["type"],
+        "type": typ,
         "source": src,
         "file_name": posteriors_name,
         "SAR_class": all_classes,

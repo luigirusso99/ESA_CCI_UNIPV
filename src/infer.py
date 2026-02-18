@@ -84,9 +84,10 @@ def parse_args():
 def override_cfg(cfg: dict, args) -> dict:
     cfg = copy.deepcopy(cfg)
 
-    # Tile / input
+    # Tile / input (CLI-driven)
     if args.feature_dir:
-        cfg["data"]["tile"]["feature_dir"] = args.feature_dir
+        cfg.setdefault("cli", {})
+        cfg["cli"]["feature_dir"] = args.feature_dir
 
     # Polarization override
     if args.polarization:
@@ -111,16 +112,7 @@ def override_cfg(cfg: dict, args) -> dict:
 # --------------------------------------------------
 # Paths
 # --------------------------------------------------
-def build_base_output_dir(cfg: dict) -> str:
-    o = cfg["output"]
-    return os.path.join(
-        o["base_dir"],
-        o["identifiers"]["type"],
-        str(o["identifiers"]["year"]),
-        o["identifiers"]["area"],
-        o["identifiers"]["tile"],
-        o["identifiers"]["source"],
-    )
+# Deleted build_base_output_dir function as per instructions
 
 
 def build_intermediate_dir(base_out: str) -> str:
@@ -133,9 +125,10 @@ def build_intermediate_dir(base_out: str) -> str:
 def run_dl_inference(cfg: dict, intermediate_dir: str):
     os.makedirs(intermediate_dir, exist_ok=True)
 
-    # Force DL outputs to intermediate dir
+    # Add intermediate_dir to cfg under cli
     cfg = copy.deepcopy(cfg)
-    cfg["output"]["base_dir"] = intermediate_dir
+    cfg.setdefault("cli", {})
+    cfg["cli"]["intermediate_dir"] = intermediate_dir
 
     print("[PIPELINE] Running DL inference...")
     from src.tile_inference.main import main as dl_main
@@ -187,21 +180,22 @@ def main():
     # --- Load config ---
     cfg = load_inference_config(args.config)
 
-    # --------------------------------------------------
-    # BACKWARD-COMPATIBILITY ALIASES (required by legacy loaders)
-    # --------------------------------------------------
-    if "data" in cfg:
-        cfg["polarization_mode"] = cfg["data"].get("polarization_mode")
-        cfg["pol_map"] = cfg["data"].get("pol_map")
-        cfg["band_mapping"] = cfg["data"].get("band_mapping")
-        cfg["n_features"] = cfg["data"].get("n_features")
-        cfg["tile"] = cfg["data"].get("tile")
-
-    if "preprocessing" in cfg:
-        cfg["normalization"] = cfg["preprocessing"].get("normalization")
+    # Removed BACKWARD-COMPATIBILITY ALIASES block as per instructions
 
     # --- Override with CLI ---
     cfg = override_cfg(cfg, args)
+
+    # --------------------------------------------------
+    # Inject CLI identifiers for downstream naming (tile_inference.main)
+    # --------------------------------------------------
+    cfg.setdefault("cli", {})
+    cfg["cli"].update({
+        "source": args.source,
+        "tile": args.tile,
+        "year": args.year,
+        "area": args.area,
+        "type": args.type,
+    })
 
     # --- Build output dirs strictly from CLI ---
     if not all([args.output_base_dir, args.type, args.year, args.area, args.tile, args.source]):
@@ -219,7 +213,7 @@ def main():
 
     print("\n[DEBUG] FINAL CONFIG USED FOR DL INFERENCE")
     print(f"  polarization_mode : {cfg['data']['polarization_mode']}")
-    feature_dir_debug = cfg.get("data", {}).get("tile", {}).get("feature_dir")
+    feature_dir_debug = cfg.get("cli", {}).get("feature_dir")
     print(f"  feature_dir       : {feature_dir_debug}")
     print(f"  checkpoint        : {cfg['model']['checkpoint']}")
     print(f"  output_base_dir   : {args.output_base_dir}")
