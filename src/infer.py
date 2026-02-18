@@ -251,6 +251,21 @@ def main():
     cfg = override_cfg(cfg, args)
     cfg = enforce_output_identifiers_from_cli(cfg, args)
 
+    # --------------------------------------------------
+    # RE-BUILD LEGACY OUTPUT IDENTIFIERS AFTER CLI OVERRIDES
+    # --------------------------------------------------
+    # This ensures that file naming (e.g., S1_18MYS_2024_*) follows
+    # the CLI-provided identifiers and not the original YAML values.
+    if "output" in cfg and "identifiers" in cfg["output"]:
+        cfg["output_legacy"] = {
+            "base_dir": cfg["output"].get("base_dir"),
+            "type": cfg["output"]["identifiers"].get("type"),
+            "year": cfg["output"]["identifiers"].get("year"),
+            "area": cfg["output"]["identifiers"].get("area"),
+            "tile": cfg["output"]["identifiers"].get("tile"),
+            "source": cfg["output"]["identifiers"].get("source"),
+        }
+
     required_ids = ["type", "year", "area", "tile", "source"]
     for k in required_ids:
         if cfg["output"]["identifiers"].get(k) is None:
