@@ -1,9 +1,21 @@
 #!/bin/bash
 
 # First time only: chmod +x scripts/run_inference_2019_amazon.sh
+# How to launch: from the project root (ESA_CCI_UNIPV), type: bash scripts/run_inference_2019_amazon.sh
 
 source ~/miniconda3/etc/profile.d/conda.sh
-conda activate torch
+
+# Automatically select conda environment (torch or torch-gpu)
+if conda env list | grep -q "^torch-gpu "; then
+    echo "Activating environment: torch-gpu"
+    conda activate torch-gpu
+elif conda env list | grep -q "^torch "; then
+    echo "Activating environment: torch"
+    conda activate torch
+else
+    echo "No suitable conda environment found (torch / torch-gpu)."
+    exit 1
+fi
 
 TILES=("18MYS" "19LEL")
 
