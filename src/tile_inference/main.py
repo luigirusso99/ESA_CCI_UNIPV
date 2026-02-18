@@ -2,6 +2,7 @@
 import os
 import torch
 import numpy as np
+from typing import Optional
 
 from src.tile_inference.config import load_inference_config
 from src.tile_inference.window_reader import FeatureWindowReader
@@ -26,7 +27,7 @@ def get_device():
     return torch.device("cpu")
 
 
-def main(cfg_override: dict | None = None):
+def main(cfg_override: Optional[dict] = None):
 
     # --------------------------------------------------
     # CONFIG & DEVICE
