@@ -22,7 +22,7 @@ identifiers = {
     "type": "static",
     "years": [2019],
     "area": "Amazon",   # Africa | Amazon | Siberia
-    "tiles": ["18MYS"],
+    "tiles": ["19LEL"],
     "source": "S1",
 }
 
