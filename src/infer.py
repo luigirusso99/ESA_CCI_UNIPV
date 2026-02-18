@@ -299,7 +299,14 @@ def main():
 
     print("\n[DEBUG] FINAL CONFIG USED FOR DL INFERENCE")
     print(f"  polarization_mode : {cfg['data']['polarization_mode']}")
-    print(f"  feature_dir       : {cfg['data']['tile']['feature_dir']}")
+    # Robust handling: data.tile may be either dict or string
+    tile_section = cfg.get("data", {}).get("tile")
+    if isinstance(tile_section, dict):
+        feature_dir_debug = tile_section.get("feature_dir")
+    else:
+        feature_dir_debug = tile_section  # already a string path
+
+    print(f"  feature_dir       : {feature_dir_debug}")
     print(f"  checkpoint        : {cfg['model']['checkpoints'][cfg['data']['polarization_mode']]}")
     print(f"  output_base_dir   : {cfg['output']['base_dir']}")
     print(f"  resolved intermediate_dir : {intermediate_dir}")
