@@ -70,7 +70,3 @@ __pycache__/
 
 # Plots
 *.png
-
-# Scripts to download data from and to s3
-/esa_cci_s3_data_manager_download.py
-/esa_cci_s3_data_manager_upload.py
