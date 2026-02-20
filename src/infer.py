@@ -305,14 +305,12 @@ def main():
             remap_geotiff_and_json(geotiff_path, json_path)
 
             # 2) OPTIONAL: update JSON classes using classified map if present
-            classified_name = tif_name.replace("_posteriors.tif", "_classified.tif")
-            classified_path = os.path.join(root, classified_name)
-
-            if os.path.exists(classified_path):
-                print(f"[PIPELINE] Updating JSON classes using classified map: {classified_path}")
-                update_json_classes_from_classified(json_path, classified_path)
+            # Use already renamed classified map (_DL) if available
+            if new_classified_path is not None and os.path.exists(new_classified_path):
+                print(f"[PIPELINE] Updating JSON classes using classified map: {new_classified_path}")
+                update_json_classes_from_classified(json_path, new_classified_path)
             else:
-                print(f"[WARNING] Classified map not found for {geotiff_path}, JSON classes not updated.")
+                print(f"[WARNING] Classified _DL map not found for {geotiff_path}, JSON classes not updated.")
 
             remapped_counter += 1
 

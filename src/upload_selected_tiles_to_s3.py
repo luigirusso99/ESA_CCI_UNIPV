@@ -145,8 +145,8 @@ if __name__ == "__main__":
     main()
 
 # To run, execute (when you want to execute it officially, do not use --dry-run):
-# python upload_selected_tiles_to_s3.py \
-# --local-root /Users/luigi/Desktop/posteriors_ready \
+# python -m src.upload_selected_tiles_to_s3 \
+# --local-root /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_egeos/output/static/2019/Amazon \
 # --s3-base-path s3://cci-hrlc-phase-2/data/posteriors/sar/Sentinel-1/2019 \
-# --tiles 19LEL 20LKP \
+# --tiles 19LEL 20NQG 20NQJ 18MYS \
 # --dry-run

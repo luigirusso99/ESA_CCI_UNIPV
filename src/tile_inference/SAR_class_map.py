@@ -203,6 +203,8 @@ def update_json_classes_from_classified(json_path: str, classified_path: str):
 
     unique_molca = np.unique(classified)
     unique_molca = unique_molca.tolist()
+    # Remove nodata value (0) if present
+    unique_molca = [c for c in unique_molca if c != 0]
 
     print("  MOLCA classes detected in classified:", unique_molca)
 
