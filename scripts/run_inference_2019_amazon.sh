@@ -28,7 +28,7 @@ for TILE in "${TILES[@]}"; do
         -c configs/inference.yaml \
         --feature-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_egeos/input/static/2019/Amazon/${TILE}/S1/features \
         --polarization VH \
-        --checkpoint /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_cls_whts_jstars_and_50_tiles_merged/amazonia/best_model.pt \
+        --checkpoint /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_cls_whts_50_tiles_dataset/amazonia/best_model.pt \
         --output-base-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_egeos/output \
         --type static \
         --year 2019 \
