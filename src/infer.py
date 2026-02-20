@@ -277,6 +277,22 @@ def main():
             elif os.path.exists(new_json_path):
                 print(f"[PIPELINE] _DL JSON already exists, using existing: {new_json_path}")
 
+            # --------------------------------------------------
+            # Rename classified map by appending _DL suffix
+            # --------------------------------------------------
+            classified_name_orig = tif_name.replace("_posteriors.tif", "_classified.tif")
+            classified_path_orig = os.path.join(root, classified_name_orig)
+
+            if os.path.exists(classified_path_orig):
+                new_classified_path = classified_path_orig.replace(".tif", "_DL.tif")
+                if not os.path.exists(new_classified_path):
+                    os.rename(classified_path_orig, new_classified_path)
+                    print(f"[PIPELINE] Renamed classified TIFF -> {new_classified_path}")
+                else:
+                    print(f"[PIPELINE] _DL classified TIFF already exists, using existing: {new_classified_path}")
+            else:
+                new_classified_path = None
+
             # Update paths to use renamed files
             geotiff_path = new_geotiff_path
             json_path = new_json_path
