@@ -259,9 +259,27 @@ def main():
             json_name = tif_name.replace("_posteriors.tif", "_posteriors.json")
             json_path = os.path.join(root, json_name)
 
-            if not os.path.exists(json_path):
-                print(f"[WARNING] JSON not found for {geotiff_path}, skipping.")
-                continue
+            # --------------------------------------------------
+            # Rename outputs by appending _DL suffix
+            # --------------------------------------------------
+            new_geotiff_path = geotiff_path.replace(".tif", "_DL.tif")
+            new_json_path = json_path.replace(".json", "_DL.json")
+
+            if not os.path.exists(new_geotiff_path):
+                os.rename(geotiff_path, new_geotiff_path)
+                print(f"[PIPELINE] Renamed TIFF -> {new_geotiff_path}")
+            else:
+                print(f"[PIPELINE] _DL TIFF already exists, using existing: {new_geotiff_path}")
+
+            if os.path.exists(json_path) and not os.path.exists(new_json_path):
+                os.rename(json_path, new_json_path)
+                print(f"[PIPELINE] Renamed JSON -> {new_json_path}")
+            elif os.path.exists(new_json_path):
+                print(f"[PIPELINE] _DL JSON already exists, using existing: {new_json_path}")
+
+            # Update paths to use renamed files
+            geotiff_path = new_geotiff_path
+            json_path = new_json_path
 
             print("[PIPELINE] Remapping target found:")
             print(f"  TIFF: {geotiff_path}")
