@@ -42,7 +42,11 @@ temporal:
 # Spatial settings
 # -------------------------------
 spatial:
-  out_size: [512, 512]
+  out_size: [512, 512]  # Output spatial size BEFORE patch extraction.
+  # Recommended settings:
+  #   - 10 m data  -> [512, 512]
+  #   - 30 m data  -> [256, 256]
+  # Ensure consistency with patch_size and stride below.
 
   # Polarizations to USE (ORDER MATTERS for channels)
   # Example:
@@ -64,8 +68,15 @@ spatial:
 # -------------------------------
 patching:
   enabled: true
-  patch_size: [256, 256]
-  stride: 128
+  patch_size: [256, 256]  # Patch size AFTER resizing (must divide out_size exactly).
+  # Recommended settings:
+  #   - 10 m data  -> [256, 256]
+  #   - 30 m data  -> [128, 128]
+  stride: 128  # Sliding window stride (controls overlap between patches).
+  # Recommended settings:
+  #   - 10 m data  -> 128
+  #   - 30 m data  -> 64
+  # Typically set to patch_size / 2 for 50% overlap.
 
 # -------------------------------
 # Data augmentation (applied in Dataset)
