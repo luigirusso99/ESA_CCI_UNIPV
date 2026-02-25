@@ -56,6 +56,11 @@ def s3_ls(path: str):
         stderr=subprocess.PIPE,
         text=True,
     )
+
+    # If path does not exist, return empty list
+    if result.returncode != 0:
+        return []
+
     return result.stdout.strip().splitlines()
 
 
@@ -79,28 +84,55 @@ def check_seasonal_features(bucket, year, tile):
     base = f"s3://{bucket}/data/preprocessed/sar/seasonal_features/{year}/{tile}/vh/"
     lines = s3_ls(base)
 
-    tif_files = [l for l in lines if l.endswith(".tif") and "_VARIANCE.tif" not in l]
-    count = len(tif_files)
+    seasonal_files = [
+        l.split()[-1]
+        for l in lines
+        if l.strip().endswith(".tif")
+        and not l.strip().endswith("_registered.tif")
+        and not l.strip().endswith("_VARIANCE.tif")
+    ]
 
-    print(f"  Seasonal features found: {count}")
-    return count >= 24
+    count = len(seasonal_files)
+
+    print(f"  Seasonal spatial features found: {count}")
+    return count == 24
 
 
 def check_super_images(bucket, year, tile):
-    base = f"s3://{bucket}/data/preprocessed/sar/seasonal_features/{year}/{tile}/vh/"
-    lines = s3_ls(base)
+    # --- First try seasonal_features ---
+    base_seasonal = f"s3://{bucket}/data/preprocessed/sar/seasonal_features/{year}/{tile}/vh/"
+    lines_seasonal = s3_ls(base_seasonal)
 
-    # Super-images are the pure *_registered.tif files
-    s3_files = [
+    seasonal_super = [
         l.split()[-1]
-        for l in lines
+        for l in lines_seasonal
         if l.strip().endswith("_registered.tif")
     ]
 
-    count = len(s3_files)
+    if len(seasonal_super) == 4:
+        print("  Super-images found (seasonal_features): 4")
+        return True
 
-    print(f"  Super-images found: {count}")
-    return count == 4
+    # --- Fallback to coreg ---
+    base_coreg = f"s3://{bucket}/data/preprocessed/sar/coreg/{year}/{tile}/vh/"
+    lines_coreg = s3_ls(base_coreg)
+
+    coreg_super = [
+        l.split()[-1]
+        for l in lines_coreg
+        if l.strip().endswith("_registered.tif")
+        and any(season in l for season in ["autumn", "spring", "summer", "winter"])
+    ]
+
+    if len(coreg_super) == 4:
+        print("  Super-images found (fallback coreg): 4")
+        return True
+
+    print(
+        f"  Super-images found: seasonal={len(seasonal_super)}, "
+        f"coreg={len(coreg_super)}"
+    )
+    return False
 
 
 def check_water(bucket, year, area, tile, mode):
@@ -131,8 +163,6 @@ def main():
     print(f"  Bucket : {args.bucket}")
     print(f"  Year   : {args.year}")
     print(f"  Area   : {args.area}")
-    print("")
-
     print("")
 
     print("[CHECK] Listing tiles available for this year...")
