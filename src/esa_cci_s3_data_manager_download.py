@@ -15,7 +15,6 @@ import shutil
 BASE_LOCAL_DIR = Path("/Users/luigi/Downloads/input_features_ESA_CCI")
 
 S3_SEASONAL_BASE = "s3://cci-hrlc-phase-2/data/preprocessed/sar/seasonal_features"
-S3_COREG_BASE = "s3://cci-hrlc-phase-2/data/preprocessed/sar/coreg"
 S3_WATER_BASE = "s3://cci-hrlc-phase-2/data/preprocessed/sar/water"
 
 identifiers = {
@@ -133,10 +132,6 @@ def build_local_path(base_dir: Path, ids: dict, year: int, tile: str):
 
 def build_s3_seasonal_path(year: int, tile: str):
     return f"{S3_SEASONAL_BASE}/{year}/{tile}/{POLARIZATION}/"
-
-
-def build_s3_coreg_path(year: int, tile: str):
-    return f"{S3_COREG_BASE}/{year}/{tile}/{POLARIZATION}/"
 
 
 def build_s3_water_path(ids: dict, year: int, tile: str):
@@ -306,7 +301,6 @@ def main():
 
             # ---- PRE-CHECK ON S3 (DO NOT DOWNLOAD IF INCOMPLETE) ----
             seasonal_s3_path = build_s3_seasonal_path(year, tile)
-            coreg_s3_path = build_s3_coreg_path(year, tile)
 
             print("\n🔎 Checking availability of required inputs on S3...")
 
@@ -316,25 +310,11 @@ def main():
                 text=True
             ).splitlines()
 
-            seasonal_s3_files = [
-                line.split()[-1]
-                for line in seasonal_ls
-                if line.endswith(".tif") and "_VARIANCE.tif" not in line
-            ]
-
-            # Count superimages in coreg
-            coreg_ls = subprocess.check_output(
-                ["aws", "s3", "ls", coreg_s3_path],
-                text=True
-            ).splitlines()
-
+            # Count superimages directly inside seasonal_features
             superimage_s3_files = [
                 line.split()[-1]
-                for line in coreg_ls
-                if line.endswith(f"{tile}_autumn_{POLARIZATION}_{year}_registered.tif")
-                or line.endswith(f"{tile}_spring_{POLARIZATION}_{year}_registered.tif")
-                or line.endswith(f"{tile}_summer_{POLARIZATION}_{year}_registered.tif")
-                or line.endswith(f"{tile}_winter_{POLARIZATION}_{year}_registered.tif")
+                for line in seasonal_ls
+                if line.strip().endswith("_registered.tif")
             ]
 
             # ---- Check water map presence on S3 (depending on CLI flags) ----
@@ -393,20 +373,6 @@ def main():
                     seasonal_s3_path,
                     str(features_path),
                     "--exclude", "*_VARIANCE.tif"
-                ],
-                check=True
-            )
-
-            # ---- SYNC coreg (ONLY 4 seasonal superimages *_registered.tif) ----
-            coreg_s3_path = build_s3_coreg_path(year, tile)
-            print(f"\n⬇ Syncing ONLY seasonal superimages from:\n{coreg_s3_path}")
-            subprocess.run(
-                [
-                    "aws", "s3", "sync",
-                    coreg_s3_path,
-                    str(features_path),
-                    "--exclude", "*",
-                    "--include", f"{tile}_*_vh_{year}_registered.tif"
                 ],
                 check=True
             )
