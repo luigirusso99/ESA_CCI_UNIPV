@@ -310,6 +310,15 @@ def main():
                 text=True
             ).splitlines()
 
+            # Count seasonal features (excluding VARIANCE and excluding pure superimages)
+            seasonal_s3_files = [
+                line.split()[-1]
+                for line in seasonal_ls
+                if line.strip().endswith(".tif")
+                and not line.strip().endswith("_registered.tif")
+                and not line.strip().endswith("_VARIANCE.tif")
+            ]
+
             # Count superimages directly inside seasonal_features
             superimage_s3_files = [
                 line.split()[-1]
