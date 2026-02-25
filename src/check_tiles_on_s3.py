@@ -87,20 +87,17 @@ def check_seasonal_features(bucket, year, tile):
 
 
 def check_super_images(bucket, year, tile):
-    base = f"s3://{bucket}/data/preprocessed/sar/coreg/{year}/{tile}/vh/"
+    base = f"s3://{bucket}/data/preprocessed/sar/seasonal_features/{year}/{tile}/vh/"
     lines = s3_ls(base)
 
-    seasons = ["autumn", "spring", "summer", "winter"]
-
-    expected_files = [
-        f"{tile}_{season}_vh_{year}_registered.tif"
-        for season in seasons
+    # Super-images are the pure *_registered.tif files
+    s3_files = [
+        l.split()[-1]
+        for l in lines
+        if l.strip().endswith("_registered.tif")
     ]
 
-    s3_files = [l.split()[-1] for l in lines if l.endswith(".tif")]
-
-    found = [fname for fname in expected_files if fname in s3_files]
-    count = len(found)
+    count = len(s3_files)
 
     print(f"  Super-images found: {count}")
     return count == 4
