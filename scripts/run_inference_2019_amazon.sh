@@ -56,7 +56,7 @@ else
     exit 1
 fi
 
-TILES=("18MYS" "20NQJ")
+TILES=("23KPQ")
 
 for TILE in "${TILES[@]}"; do
     echo "======================================"
@@ -65,12 +65,12 @@ for TILE in "${TILES[@]}"; do
 
     python -m src.infer \
         -c configs/inference.yaml \
-        --input-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_egeos/input/static/2019/Amazon/${TILE}/S1 \
+        --input-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io/input/static/2024/Amazon/${TILE}/S1 \
         --polarization VH \
-        --checkpoint /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_cls_whts_50_tiles_dataset/amazonia/best_model.pt \
-        --output-base-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_egeos/output \
+        --checkpoint /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_cls_whts_50_tiles_dataset/amazonia/2019/10m/best_model.pt \
+        --output-base-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io/output \
         --type static \
-        --year 2019 \
+        --year 2024 \
         --area Amazon \
         --tile ${TILE} \
         --source S1 \

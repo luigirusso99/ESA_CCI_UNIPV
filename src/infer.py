@@ -67,7 +67,7 @@ import numpy as np
 from pathlib import Path
 
 from osgeo import gdal
-from src.utils.fill_missing_features_and_water_map import prepare_input_directory
+from src.utils.fill_missing_features import prepare_input_directory
 
 
 def detect_water_mode(water_path: Path):

@@ -50,6 +50,29 @@ def main(cfg_override: Optional[dict] = None):
     os.makedirs(out_dir, exist_ok=True)
 
     # --------------------------------------------------
+    # FEATURE DIRECTORY RESOLUTION
+    # --------------------------------------------------
+    # New pipeline passes `input_dir` (which contains `features/`).
+    # Old pipeline passed `feature_dir` directly.
+    # We support both for backward compatibility.
+
+    cli_cfg = cfg.get("cli", {})
+
+    feature_dir = cli_cfg.get("feature_dir")
+
+    if feature_dir is None:
+        input_dir = cli_cfg.get("input_dir")
+        if input_dir is None:
+            raise ValueError("Missing both 'feature_dir' and 'input_dir' in CLI config.")
+
+        feature_dir = os.path.join(input_dir, "features")
+
+    if not os.path.isdir(feature_dir):
+        raise FileNotFoundError(f"Feature directory not found: {feature_dir}")
+
+    print(f"[MAIN] Using feature_dir: {feature_dir}")
+
+    # --------------------------------------------------
     # MODEL
     # --------------------------------------------------
     from src.models.swin_unetr import build_swin_unetr
@@ -85,7 +108,7 @@ def main(cfg_override: Optional[dict] = None):
     # FEATURE READER + INFERENCE
     # --------------------------------------------------
     with FeatureWindowReader(
-        feature_dir=cfg["cli"]["feature_dir"],
+        feature_dir=feature_dir,
         n_features=int(cfg["data"]["n_features"]),
     ) as reader:
 
@@ -140,14 +163,14 @@ def main(cfg_override: Optional[dict] = None):
         out_path=classified_path,
         pred=pred,
         reference_profile=reader.profile,
-        feature_dir=cfg["cli"]["feature_dir"],
+        feature_dir=feature_dir,
     )
 
     write_posteriors_uint8_tif(
         out_path=posteriors_path,
         prob_u8=prob_u8,
         reference_profile=reader.profile,
-        feature_dir=cfg["cli"]["feature_dir"],
+        feature_dir=feature_dir,
     )
 
     # --------------------------------------------------
