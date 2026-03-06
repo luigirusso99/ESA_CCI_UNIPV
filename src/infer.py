@@ -82,21 +82,16 @@ def detect_water_mode(water_path: Path):
         return "no_seasonal"
 
 
-def create_merge_config(path: Path, tile: str, mode: str):
+def create_merge_config(water_path: Path, mode: str):
+    water_path = Path(water_path).resolve()
+
+    if not water_path.exists():
+        raise RuntimeError(f"Water raster not found: {water_path}")
 
     if mode == "seasonal":
-        expected_name = f"{tile}_water_seasonality_masked.tif"
-        tif_files = list(path.glob(expected_name))
-        if len(tif_files) != 1:
-            raise RuntimeError(
-                f"Expected seasonal water mask '{expected_name}' in {path}, "
-                f"found {len(tif_files)} matching files."
-            )
-        image_path = str(tif_files[0].resolve())
-
         config = {
             "water": {
-                "image_path": image_path,
+                "image_path": str(water_path),
                 "has_seasonal": True,
                 "seasonal": {
                     "1": 70,
@@ -112,24 +107,11 @@ def create_merge_config(path: Path, tile: str, mode: str):
                 }
             }
         }
-
         filename = "merge_config.json"
-
     else:
-
-        expected_name = f"{tile}_water_no_seasonality_masked.tif"
-        tif_files = list(path.glob(expected_name))
-        if len(tif_files) != 1:
-            raise RuntimeError(
-                f"Expected no-seasonality water mask '{expected_name}' in {path}, "
-                f"found {len(tif_files)} matching files."
-            )
-
-        image_path = str(tif_files[0].resolve())
-
         config = {
             "water": {
-                "image_path": image_path,
+                "image_path": str(water_path),
                 "has_seasonal": True,
                 "remove_permanent": True,
                 "seasonal": {
@@ -146,15 +128,14 @@ def create_merge_config(path: Path, tile: str, mode: str):
                 }
             }
         }
-
         filename = "merge_config_no_seasonality.json"
 
-    path.mkdir(parents=True, exist_ok=True)
-
-    with open(path / filename, "w") as f:
+    out_dir = water_path.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / filename
+    with open(out_path, "w") as f:
         json.dump(config, f, indent=2)
-
-    return path / filename
+    return out_path
 
 
 # --------------------------------------------------
@@ -361,7 +342,7 @@ def main():
     mode = detect_water_mode(water_path)
 
     # Create JSON config automatically
-    merge_config = create_merge_config(water_dir, args.tile, mode)
+    merge_config = create_merge_config(water_path, mode)
 
     print(f"[PIPELINE] Detected water mode: {mode}")
 
