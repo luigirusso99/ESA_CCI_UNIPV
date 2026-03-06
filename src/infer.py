@@ -346,8 +346,14 @@ def main():
 
     print(f"[PIPELINE] Detected water mode: {mode}")
 
-    # Run merging once
-    out_dir = os.path.join(base_out, "merging")
+    # --------------------------------------------------
+    # Choose output directory name based on water mode
+    # --------------------------------------------------
+
+    if mode == "seasonal":
+        out_dir = os.path.join(base_out, "seasonality")
+    else:
+        out_dir = os.path.join(base_out, "no_seasonality")
 
     cmd = [
         sys.executable,
