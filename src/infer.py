@@ -7,10 +7,49 @@ pipeline.py
 Unified pipeline for:
 1) SAR tile inference with Deep Learning
 2) Merging DL posteriors with external water products
-   - seasonality
-   - no seasonality
 
-The pipeline is driven by inference.yaml with optional CLI overrides.
+The pipeline automatically detects whether the water map contains
+seasonal water (0,1,2) or non‑seasonal water (0,1) and generates
+an appropriate merging configuration JSON.
+
+------------------------------------------------------------------
+Example CLI usage
+------------------------------------------------------------------
+
+python -m src.infer \
+  --input-dir /data/tiles_io_egeos/input/static/2019/Amazon/18MYS/S1 \
+  --checkpoint /models/SAR_DL_model.pth \
+  --output-base-dir /data/tiles_io_egeos/output \
+  --type static \
+  --year 2019 \
+  --area Amazon \
+  --tile 18MYS \
+  --source S1
+
+------------------------------------------------------------------
+Expected input directory structure
+------------------------------------------------------------------
+
+/data/tiles_io_egeos/input/static/2019/Amazon/18MYS/S1
+│
+├── features
+│     ├── feature_01.tif
+│     ├── ...
+│     └── feature_28.tif
+│
+└── water_map
+      └── 18MYS_water_*.tif
+
+Where:
+- features/ contains the 28 SAR input features used for DL inference
+- water_map/ contains the external water mask used for posterior merging
+
+The pipeline will:
+  1. run DL inference using the SAR features
+  2. detect water map type (seasonal vs non‑seasonal)
+  3. automatically generate the correct merge_config JSON
+  4. run posterior merging
+  5. apply UNIGE posterior remapping
 """
 
 import argparse
@@ -23,6 +62,100 @@ import shutil
 from src.tile_inference.config import load_inference_config
 from src.tile_inference.SAR_class_map import remap_geotiff_and_json, update_json_classes_from_classified
 
+import json
+import numpy as np
+from pathlib import Path
+
+from osgeo import gdal
+from src.utils.fill_missing_features_and_water_map import prepare_input_directory
+
+
+def detect_water_mode(water_path: Path):
+    """Detect if water map contains seasonal classes."""
+    ds = gdal.Open(str(water_path))
+    arr = ds.GetRasterBand(1).ReadAsArray()
+    unique_vals = np.unique(arr)
+
+    if 2 in unique_vals:
+        return "seasonal"
+    else:
+        return "no_seasonal"
+
+
+def create_merge_config(path: Path, tile: str, mode: str):
+
+    if mode == "seasonal":
+        expected_name = f"{tile}_water_seasonality_masked.tif"
+        tif_files = list(path.glob(expected_name))
+        if len(tif_files) != 1:
+            raise RuntimeError(
+                f"Expected seasonal water mask '{expected_name}' in {path}, "
+                f"found {len(tif_files)} matching files."
+            )
+        image_path = str(tif_files[0].resolve())
+
+        config = {
+            "water": {
+                "image_path": image_path,
+                "has_seasonal": True,
+                "seasonal": {
+                    "1": 70,
+                    "0": 5,
+                    "position": 10,
+                    "cls_value": 14
+                },
+                "permanent": {
+                    "1": 70,
+                    "0": 5,
+                    "position": 11,
+                    "cls_value": 15
+                }
+            }
+        }
+
+        filename = "merge_config.json"
+
+    else:
+
+        expected_name = f"{tile}_water_no_seasonality_masked.tif"
+        tif_files = list(path.glob(expected_name))
+        if len(tif_files) != 1:
+            raise RuntimeError(
+                f"Expected no-seasonality water mask '{expected_name}' in {path}, "
+                f"found {len(tif_files)} matching files."
+            )
+
+        image_path = str(tif_files[0].resolve())
+
+        config = {
+            "water": {
+                "image_path": image_path,
+                "has_seasonal": True,
+                "remove_permanent": True,
+                "seasonal": {
+                    "1": 70,
+                    "0": 5,
+                    "position": 10,
+                    "cls_value": 15
+                },
+                "permanent": {
+                    "1": 0,
+                    "0": 0,
+                    "position": 11,
+                    "cls_value": 15
+                }
+            }
+        }
+
+        filename = "merge_config_no_seasonality.json"
+
+    path.mkdir(parents=True, exist_ok=True)
+
+    with open(path / filename, "w") as f:
+        json.dump(config, f, indent=2)
+
+    return path / filename
+
 
 # --------------------------------------------------
 # CLI
@@ -33,7 +166,7 @@ def parse_args():
     )
 
     # --- Optional overrides (fallback to YAML) ---
-    p.add_argument("--feature-dir", type=str, help="Path to SAR feature directory")
+    p.add_argument("--input-dir", type=str, help="Input directory containing 'features/' and 'water_map/'")
     p.add_argument(
         "--polarization",
         type=str,
@@ -53,26 +186,11 @@ def parse_args():
     p.add_argument("--tile", type=str)
     p.add_argument("--source", type=str)
 
-    # --- Execution switches ---
-    p.add_argument("--run-seasonality", action="store_true", help="Run seasonality merging")
-    p.add_argument("--run-no-seasonality", action="store_true", help="Run no-seasonality merging")
-
     # --- Config ---
     p.add_argument(
         "-c", "--config",
         default="configs/inference.yaml",
         help="Inference YAML config (default: inference.yaml)"
-    )
-
-    p.add_argument(
-        "--seasonality-config",
-        type=str,
-        help="Path to merge_config.json for seasonality merging (overrides YAML)"
-    )
-    p.add_argument(
-        "--no-seasonality-config",
-        type=str,
-        help="Path to merge_config.json for no-seasonality merging (overrides YAML)"
     )
 
     return p.parse_args()
@@ -85,9 +203,9 @@ def override_cfg(cfg: dict, args) -> dict:
     cfg = copy.deepcopy(cfg)
 
     # Tile / input (CLI-driven)
-    if args.feature_dir:
+    if args.input_dir:
         cfg.setdefault("cli", {})
-        cfg["cli"]["feature_dir"] = args.feature_dir
+        cfg["cli"]["input_dir"] = args.input_dir
 
     # Polarization override
     if args.polarization:
@@ -98,13 +216,6 @@ def override_cfg(cfg: dict, args) -> dict:
         if "model" not in cfg:
             raise KeyError("Missing 'model' section in config")
         cfg["model"]["checkpoint"] = args.checkpoint
-
-    # Store merge configs directly from CLI
-    cfg.setdefault("cli", {})
-    if args.seasonality_config:
-        cfg["cli"]["seasonality_config"] = args.seasonality_config
-    if args.no_seasonality_config:
-        cfg["cli"]["no_seasonality_config"] = args.no_seasonality_config
 
     return cfg
 
@@ -213,25 +324,61 @@ def main():
 
     print("\n[DEBUG] FINAL CONFIG USED FOR DL INFERENCE")
     print(f"  polarization_mode : {cfg['data']['polarization_mode']}")
-    feature_dir_debug = cfg.get("cli", {}).get("feature_dir")
-    print(f"  feature_dir       : {feature_dir_debug}")
+    input_dir_debug = cfg.get("cli", {}).get("input_dir")
+    print(f"  input_dir         : {input_dir_debug}")
     print(f"  checkpoint        : {cfg['model']['checkpoint']}")
     print(f"  output_base_dir   : {args.output_base_dir}")
     print(f"  resolved intermediate_dir : {intermediate_dir}")
 
+    # --------------------------------------------------
+    # Prepare input directory (fill missing features and
+    # create water map if missing)
+    # --------------------------------------------------
+
+    if args.input_dir is None:
+        raise RuntimeError("--input-dir must be provided")
+
+    print("[PIPELINE] Preparing input directory...")
+    prepare_input_directory(args.input_dir)
+
     # --- DL inference ---
     dl_outputs = run_dl_inference(cfg, intermediate_dir)
 
-    # --- Decide modes (CLI MUST override YAML) ---
-    run_seas = args.run_seasonality
-    run_no_seas = args.run_no_seasonality
+    # --------------------------------------------------
+    # Automatic water merging detection
+    # --------------------------------------------------
 
-    # --- Merging ---
-    if run_seas:
-        run_merging("seasonality", dl_outputs, cfg, base_out)
+    input_dir = Path(args.input_dir)
+    water_dir = input_dir / "water_map"
 
-    if run_no_seas:
-        run_merging("no_seasonality", dl_outputs, cfg, base_out)
+    # Detect water map
+    water_files = list(water_dir.glob("*.tif"))
+    if len(water_files) == 0:
+        raise RuntimeError(f"No water map found in {water_dir}")
+
+    water_path = water_files[0]
+
+    mode = detect_water_mode(water_path)
+
+    # Create JSON config automatically
+    merge_config = create_merge_config(water_dir, args.tile, mode)
+
+    print(f"[PIPELINE] Detected water mode: {mode}")
+
+    # Run merging once
+    out_dir = os.path.join(base_out, "merging")
+
+    cmd = [
+        sys.executable,
+        "-m", "src.tile_merging.merge_posteriors_DL_final",
+        "-i", dl_outputs["posteriors"],
+        "-ci", dl_outputs["classified"],
+        "-j", dl_outputs["json"],
+        "-o", out_dir,
+        "-c", str(merge_config),
+    ]
+
+    subprocess.run(cmd, check=True)
 
     # --------------------------------------------------
     # Robust search of all remapping targets under base_out
