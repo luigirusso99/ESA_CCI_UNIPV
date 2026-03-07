@@ -67,7 +67,71 @@ import numpy as np
 from pathlib import Path
 
 from osgeo import gdal
+
 from src.utils.fill_missing_features import prepare_input_directory
+
+
+# Helper: ensure input structure
+def ensure_input_structure(input_dir: Path, tile_id: str):
+    """
+    Ensure that the input directory has the expected structure:
+
+    input_dir/
+        features/
+        water_map/
+
+    If SAR features or water maps are found directly in input_dir,
+    they are automatically moved into the correct folders.
+
+    Rules:
+    - SAR features start with the tile_id (e.g. 18MYS_*)
+    - Water map contains the word 'water' (case insensitive)
+    """
+
+    input_dir = Path(input_dir)
+
+    # --------------------------------------------------
+    # If the user accidentally passes features/ or water_map/
+    # as input_dir (common in HPC pipelines), automatically
+    # step one level up to the real tile directory.
+    # --------------------------------------------------
+    if input_dir.name in ["features", "water_map"]:
+        print(f"[PIPELINE] input_dir points to '{input_dir.name}/'. Moving to parent tile directory.")
+        input_dir = input_dir.parent
+
+    features_dir = input_dir / "features"
+    water_dir = input_dir / "water_map"
+
+    features_dir.mkdir(exist_ok=True)
+    water_dir.mkdir(exist_ok=True)
+
+    for f in input_dir.iterdir():
+        # Skip expected folders
+        if f.name in ["features", "water_map"]:
+            continue
+
+        if not f.is_file():
+            continue
+
+        if f.suffix.lower() != ".tif":
+            continue
+
+        name_lower = f.name.lower()
+
+        # Detect water map
+        if "water" in name_lower:
+            target = water_dir / f.name
+
+        # Detect SAR feature
+        elif f.name.startswith(tile_id):
+            target = features_dir / f.name
+
+        else:
+            continue
+
+        if not target.exists():
+            print(f"[PIPELINE] Moving {f.name} -> {target.parent.name}/")
+            f.rename(target)
 
 
 def detect_water_mode(water_path: Path):
@@ -319,8 +383,13 @@ def main():
     if args.input_dir is None:
         raise RuntimeError("--input-dir must be provided")
 
+    input_dir = Path(args.input_dir)
+
+    print("[PIPELINE] Checking input directory structure...")
+    ensure_input_structure(input_dir, args.tile)
+
     print("[PIPELINE] Preparing input directory...")
-    prepare_input_directory(args.input_dir)
+    prepare_input_directory(str(input_dir))
 
     # --- DL inference ---
     dl_outputs = run_dl_inference(cfg, intermediate_dir)
