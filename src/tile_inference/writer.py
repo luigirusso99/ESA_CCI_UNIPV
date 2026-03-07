@@ -5,29 +5,24 @@ import numpy as np
 import json 
 
 def _build_nodata_mask_from_reference(feature_dir: str):
-    """
-    Build nodata mask from any feature raster.
-    Pixels that are NaN / inf / nodata will be masked out.
-    """
-    import rasterio
-    import numpy as np
 
-    tif_files = [f for f in os.listdir(feature_dir) if f.endswith(".tif")]
+    tif_files = sorted(f for f in os.listdir(feature_dir) if f.endswith(".tif"))
     if not tif_files:
         raise RuntimeError(f"No TIFF found in {feature_dir}")
 
-    ref_path = os.path.join(feature_dir, tif_files[0])
+    mask = None
 
-    with rasterio.open(ref_path) as src:
-        arr = src.read(1)
-        nodata_val = src.nodata
+    for f in tif_files:
+        with rasterio.open(os.path.join(feature_dir, f)) as src:
+            arr = src.read(1)
+            valid = np.isfinite(arr)
 
-    # mask finite values (removes NaN + inf)
-    mask = np.isfinite(arr)
-
-    # if nodata metadata exists, also remove it
-    if nodata_val is not None and np.isfinite(nodata_val):
-        mask &= (arr != nodata_val)
+            if mask is None:
+                # initialize mask with first feature
+                mask = valid.copy()
+            else:
+                # accumulate validity: pixel valid if ANY feature is valid
+                mask |= valid
 
     return mask
 
