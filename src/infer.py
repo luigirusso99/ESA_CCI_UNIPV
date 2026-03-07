@@ -71,67 +71,105 @@ from osgeo import gdal
 from src.utils.fill_missing_features import prepare_input_directory
 
 
-# Helper: ensure input structure
 def ensure_input_structure(input_dir: Path, tile_id: str):
     """
-    Ensure that the input directory has the expected structure:
+    Ensure that the tile input directory has the expected structure:
 
-    input_dir/
+    <tile_root>/S1/
         features/
         water_map/
 
-    If SAR features or water maps are found directly in input_dir,
-    they are automatically moved into the correct folders.
+    The function is robust to these cases:
+    - input_dir already points to .../<TILE>/S1
+    - input_dir points to .../<TILE>
+    - input_dir points to .../<TILE>/features
+    - input_dir points to .../<TILE>/water_map
+
+    If SAR features or water maps are found in the wrong place, they are
+    automatically moved into:
+        S1/features/
+        S1/water_map/
 
     Rules:
-    - SAR features start with the tile_id (e.g. 18MYS_*)
+    - SAR features start with tile_id (e.g. 18MYS_*)
     - Water map contains the word 'water' (case insensitive)
+
+    Returns
+    -------
+    Path
+        Resolved S1 directory.
     """
 
     input_dir = Path(input_dir)
 
     # --------------------------------------------------
-    # If the user accidentally passes features/ or water_map/
-    # as input_dir (common in HPC pipelines), automatically
-    # step one level up to the real tile directory.
+    # Resolve the canonical S1 directory.
     # --------------------------------------------------
     if input_dir.name in ["features", "water_map"]:
-        print(f"[PIPELINE] input_dir points to '{input_dir.name}/'. Moving to parent tile directory.")
-        input_dir = input_dir.parent
+        print(f"[PIPELINE] input_dir points to '{input_dir.name}/'. Moving to parent S1 directory.")
+        s1_dir = input_dir.parent
+    elif input_dir.name == "S1":
+        s1_dir = input_dir
+    else:
+        # Standard case: input_dir points to tile directory, so create/use S1 under it.
+        s1_dir = input_dir / "S1"
 
-    features_dir = input_dir / "features"
-    water_dir = input_dir / "water_map"
+    s1_dir.mkdir(parents=True, exist_ok=True)
 
+    features_dir = s1_dir / "features"
+    water_dir = s1_dir / "water_map"
     features_dir.mkdir(exist_ok=True)
     water_dir.mkdir(exist_ok=True)
 
-    for f in input_dir.iterdir():
-        # Skip expected folders
-        if f.name in ["features", "water_map"]:
-            continue
+    # --------------------------------------------------
+    # Candidate directories where misplaced TIFFs may exist.
+    # We inspect both the resolved S1 directory and its parent tile directory.
+    # --------------------------------------------------
+    candidate_dirs = [s1_dir]
+    if s1_dir.parent != s1_dir:
+        candidate_dirs.append(s1_dir.parent)
 
-        if not f.is_file():
-            continue
+    seen_files = set()
 
-        if f.suffix.lower() != ".tif":
-            continue
+    for base_dir in candidate_dirs:
+        for f in base_dir.iterdir():
+            if f in seen_files:
+                continue
+            seen_files.add(f)
 
-        name_lower = f.name.lower()
+            # Skip expected folders
+            if f.name in ["features", "water_map", "S1"]:
+                continue
 
-        # Detect water map
-        if "water" in name_lower:
-            target = water_dir / f.name
+            if not f.is_file():
+                continue
 
-        # Detect SAR feature
-        elif f.name.startswith(tile_id):
-            target = features_dir / f.name
+            if f.suffix.lower() != ".tif":
+                continue
 
-        else:
-            continue
+            name_lower = f.name.lower()
 
-        if not target.exists():
-            print(f"[PIPELINE] Moving {f.name} -> {target.parent.name}/")
-            f.rename(target)
+            # Detect water map
+            if "water" in name_lower:
+                target = water_dir / f.name
+
+            # Detect SAR feature
+            elif f.name.startswith(tile_id):
+                target = features_dir / f.name
+
+            else:
+                continue
+
+            if f.resolve() == target.resolve():
+                continue
+
+            if not target.exists():
+                print(f"[PIPELINE] Moving {f.name} -> {target.parent}")
+                f.rename(target)
+            else:
+                print(f"[PIPELINE] Skipping move for {f.name}: target already exists")
+
+    return s1_dir
 
 
 def detect_water_mode(water_path: Path):
@@ -386,10 +424,17 @@ def main():
     input_dir = Path(args.input_dir)
 
     print("[PIPELINE] Checking input directory structure...")
-    ensure_input_structure(input_dir, args.tile)
+    s1_dir = ensure_input_structure(input_dir, args.tile)
+
+    # From this point on, always use the resolved canonical S1 directory
+    args.input_dir = str(s1_dir)
+    cfg.setdefault("cli", {})
+    cfg["cli"]["input_dir"] = str(s1_dir)
+
+    print(f"[PIPELINE] Resolved canonical input_dir: {s1_dir}")
 
     print("[PIPELINE] Preparing input directory...")
-    prepare_input_directory(str(input_dir))
+    prepare_input_directory(str(s1_dir))
 
     # --- DL inference ---
     dl_outputs = run_dl_inference(cfg, intermediate_dir)
@@ -398,7 +443,7 @@ def main():
     # Automatic water merging detection
     # --------------------------------------------------
 
-    input_dir = Path(args.input_dir)
+    input_dir = Path(s1_dir)
     water_dir = input_dir / "water_map"
 
     # Detect water map
