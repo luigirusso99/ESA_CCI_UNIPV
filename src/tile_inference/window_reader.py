@@ -65,4 +65,24 @@ class FeatureWindowReader:
 
         stack = np.stack(per_feature, axis=0)   # (T,P,ps,ps)
         T, P, _, _ = stack.shape
-        return stack.reshape(T * P, ps, ps)     # (C,ps,ps)
+        stack = stack.reshape(T * P, ps, ps)    # (C,ps,ps)
+
+        # --------------------------------------------------
+        # NaN handling strategy
+        # --------------------------------------------------
+        # If some features are NaN but others are valid for a pixel,
+        # replace those NaNs with 0 so the model can still use the
+        # remaining valid information.
+        # If ALL features are NaN for a pixel, keep NaN so the pixel
+        # can later be mapped to NoData in the output.
+
+        all_nan_mask = np.isnan(stack).all(axis=0)  # (ps, ps)
+
+        # replace partial NaNs with 0
+        stack = np.nan_to_num(stack, nan=0.0)
+
+        # restore NaNs where the entire stack was NaN
+        if np.any(all_nan_mask):
+            stack[:, all_nan_mask] = np.nan
+
+        return stack
