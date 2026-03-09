@@ -33,8 +33,21 @@ def run_sliding_window_inference(
       pred (H,W) uint8
       prob_final (K,H,W) float32 - the full probability cube
     """
-    ps = int(cfg["patching"]["patch_size"])
-    st = int(cfg["patching"]["stride"])
+    # --------------------------------------------------
+    # Sliding window parameters
+    # Priority:
+    #   1) CLI overrides injected by infer.py
+    #   2) YAML config defaults
+    # --------------------------------------------------
+
+    cli_cfg = cfg.get("cli", {})
+
+    ps = int(cli_cfg.get("patch_size", cfg["patching"]["patch_size"]))
+    st = int(cli_cfg.get("stride", cfg["patching"]["stride"]))
+
+    # batch size can also be overridden from CLI
+    batch_size = int(cli_cfg.get("batch_size", cfg["patching"].get("batch_size", 4)))
+
     K = int(cfg["model"]["num_classes"])
     band_ids = cfg["bands"]
 
@@ -56,12 +69,11 @@ def run_sliding_window_inference(
     prob_accum[:] = 0
     weight_accum[:] = 0
 
-    w_patch = hann2d(ps)  # (ps,ps) float32
+    w_patch = hann2d(ps).astype(np.float32)
+    w_patch_b = w_patch[None, :, :]  # pre-broadcasted for faster multiplication
 
     model.eval()
     torch.set_grad_enabled(False)
-
-    batch_size = int(cfg["patching"].get("batch_size", 4))
 
     coords_batch = []
     x_batch = []
@@ -74,17 +86,24 @@ def run_sliding_window_inference(
         if not x_batch:
             return
 
-        x = np.stack(x_batch, axis=0)  # (B,C,ps,ps)
-        x = torch.from_numpy(x).to(device=device, dtype=torch.float32)
+        # allocate tensor directly on device to avoid large numpy stack
+        B = len(x_batch)
+        C = x_batch[0].shape[0]
 
-        logits = model(x)  # (B,K,ps,ps)
-        prob = torch.softmax(logits, dim=1).detach().cpu().numpy().astype(np.float32)
+        x = torch.empty((B, C, ps, ps), device=device, dtype=torch.float32)
+
+        for i, patch in enumerate(x_batch):
+            x[i] = torch.from_numpy(patch)
+
+        with torch.no_grad():
+            logits = model(x)  # (B,K,ps,ps)
+            prob = torch.softmax(logits, dim=1).cpu().numpy().astype(np.float32)
 
         for (rr, cc), pb in zip(coords_batch, prob):
             r1, c1 = rr + ps, cc + ps
 
             # accumulate directly into global memmaps
-            prob_accum[:, rr:r1, cc:c1] += (pb * w_patch[None, :, :]).astype(np.float16)
+            prob_accum[:, rr:r1, cc:c1] += (pb * w_patch_b).astype(np.float16)
             weight_accum[rr:r1, cc:c1] += w_patch
 
         coords_batch.clear()

@@ -24,7 +24,10 @@ python -m src.infer \
   --year 2019 \
   --area Amazon \
   --tile 18MYS \
-  --source S1
+  --source S1 \
+  --patch-size 256 \
+  --stride 128 \
+  --batch-size 4
 
 ------------------------------------------------------------------
 Expected input directory structure
@@ -50,6 +53,7 @@ The pipeline will:
   3. automatically generate the correct merge_config JSON
   4. run posterior merging
   5. apply UNIGE posterior remapping
+  6. optionally override sliding window parameters (patch size, stride, batch size) directly from the CLI
 """
 
 import argparse
@@ -269,6 +273,11 @@ def parse_args():
     p.add_argument("--tile", type=str)
     p.add_argument("--source", type=str)
 
+    # --- Sliding window inference parameters (override YAML) ---
+    p.add_argument("--patch-size", type=int, help="Sliding window patch size")
+    p.add_argument("--stride", type=int, help="Sliding window stride")
+    p.add_argument("--batch-size", type=int, help="Sliding window batch size")
+
     # --- Config ---
     p.add_argument(
         "-c", "--config",
@@ -299,6 +308,19 @@ def override_cfg(cfg: dict, args) -> dict:
         if "model" not in cfg:
             raise KeyError("Missing 'model' section in config")
         cfg["model"]["checkpoint"] = args.checkpoint
+
+    # Sliding window overrides
+    if args.patch_size or args.stride or args.batch_size:
+        cfg.setdefault("cli", {})
+
+        if args.patch_size:
+            cfg["cli"]["patch_size"] = args.patch_size
+
+        if args.stride:
+            cfg["cli"]["stride"] = args.stride
+
+        if args.batch_size:
+            cfg["cli"]["batch_size"] = args.batch_size
 
     return cfg
 
@@ -412,6 +434,14 @@ def main():
     print(f"  checkpoint        : {cfg['model']['checkpoint']}")
     print(f"  output_base_dir   : {args.output_base_dir}")
     print(f"  resolved intermediate_dir : {intermediate_dir}")
+
+    cli_cfg = cfg.get("cli", {})
+    if "patch_size" in cli_cfg:
+        print(f"  patch_size        : {cli_cfg['patch_size']}")
+    if "stride" in cli_cfg:
+        print(f"  stride            : {cli_cfg['stride']}")
+    if "batch_size" in cli_cfg:
+        print(f"  batch_size        : {cli_cfg['batch_size']}")
 
     # --------------------------------------------------
     # Prepare input directory (fill missing features and

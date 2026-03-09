@@ -14,6 +14,7 @@
 #   3) detects water type (seasonal vs non-seasonal)
 #   4) generates the merge_config JSON
 #   5) runs the merging stage
+#   6) sliding window parameters (patch size / stride / batch size) can be overridden here
 #
 # Therefore this script ONLY needs to call src.infer once per tile.
 #
@@ -96,6 +97,9 @@ for TILE in "${TILES[@]}"; do
         --area Amazon \
         --tile ${TILE} \
         --source S1 \
+        --patch-size 128 \
+        --stride 64 \
+        --batch-size 4 \
     || {
         echo "Tile $TILE failed. Continuing..."
         continue
