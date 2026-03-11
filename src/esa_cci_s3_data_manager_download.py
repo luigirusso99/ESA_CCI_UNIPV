@@ -390,23 +390,16 @@ def main():
             rename_downloaded_features(features_path, year, tile)
 
             # ---- WATER MAP DOWNLOAD ----
+            # Download water map directly into the standard directory expected by infer.py
             water_s3 = build_s3_water_path(identifiers, year, tile)
+            water_map_path = local_main / "water_map"
+            water_map_path.mkdir(parents=True, exist_ok=True)
 
             if args.seasonality_input:
-                seasonal_water_path = local_main / "water_extractor_RF" / "water_seasonality_input"
-                seasonal_water_path.mkdir(parents=True, exist_ok=True)
-
-                download_and_handle_water(water_s3, seasonal_water_path, tile, "seasonal")
-
-                create_merge_config(seasonal_water_path, identifiers, year, tile, "seasonal")
+                download_and_handle_water(water_s3, water_map_path, tile, "seasonal")
 
             if args.no_seasonality_input:
-                no_seasonal_water_path = local_main / "water_extractor_RF" / "water_no_seasonality_input"
-                no_seasonal_water_path.mkdir(parents=True, exist_ok=True)
-
-                download_and_handle_water(water_s3, no_seasonal_water_path, tile, "no_seasonal")
-
-                create_merge_config(no_seasonal_water_path, identifiers, year, tile, "no_seasonal")
+                download_and_handle_water(water_s3, water_map_path, tile, "no_seasonal")
 
     print("\n✅ All tiles processed successfully.")
 
