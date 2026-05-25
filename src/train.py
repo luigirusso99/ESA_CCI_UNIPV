@@ -24,6 +24,7 @@ def parse_args():
         help="Override training.checkpoint.base_dir from configs/training.yaml"
     )
     return parser.parse_args()
+    
 # src/train.py
 
 import torch
@@ -144,6 +145,9 @@ def main():
             tile_split_path=split_json,
             augmentation_cfg=dataset_cfg.get("augmentation"),
             split="train",
+            pol_map=dataset_cfg.get("spatial", {}).get("pol_map"),
+            mask_non_summer_features=dataset_cfg.get("temporal", {}).get("mask_non_summer_features", False),
+            summer_month_index=dataset_cfg.get("temporal", {}).get("summer_month_index", 2),
         )
 
         val_dataset = S1Dataset(
@@ -162,6 +166,9 @@ def main():
             tile_split_path=split_json,
             augmentation_cfg=None,
             split="val",
+            pol_map=dataset_cfg.get("spatial", {}).get("pol_map"),
+            mask_non_summer_features=dataset_cfg.get("temporal", {}).get("mask_non_summer_features", False),
+            summer_month_index=dataset_cfg.get("temporal", {}).get("summer_month_index", 2),
         )
 
         print(

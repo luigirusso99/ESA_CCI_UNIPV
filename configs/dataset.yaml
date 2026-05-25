@@ -36,7 +36,16 @@ tile_split:
 # Temporal settings
 # -------------------------------
 temporal:
+  # The model always receives the full 28-feature stack.
+  # When enabled, only one monthly block is kept and the others are set to zero.
+  # Current convention for t_len=28:
+  #   01 -> summer_month_index: 0 -> feature indices 0-6
+  #   02 -> summer_month_index: 1 -> feature indices 7-13
+  #   03 -> summer_month_index: 2 -> feature indices 14-20
+  #   04 -> summer_month_index: 3 -> feature indices 21-27
   t_len: 28
+  mask_non_summer_features: true
+  summer_month_index: 2
 
 # -------------------------------
 # Spatial settings

@@ -30,6 +30,8 @@ class S1Dataset(Dataset):
         split: str = "train",
         augmentation_cfg: dict = None,
         pol_map: dict = None,
+        mask_non_summer_features: bool = False,
+        summer_month_index: int = 2,
     ):
         self.pairs = build_pairs(root_s1, root_gt, root_labels, t_len)
         self.t_len = t_len
@@ -50,6 +52,9 @@ class S1Dataset(Dataset):
         self.return_y_long = return_y_long
         self.patch_size = patch_size
         self.stride = stride
+
+        self.mask_non_summer_features = mask_non_summer_features
+        self.summer_month_index = summer_month_index
 
         if tile_split_path is not None:
             with open(tile_split_path, 'r') as f:
@@ -121,6 +126,22 @@ class S1Dataset(Dataset):
             series.append(bands)
 
         series = np.stack(series, axis=0)   # (T,P,H,W)
+
+        if self.mask_non_summer_features:
+            # Zero out all monthly blocks except the summer_month_index block
+            # Monthly block size is 7 (28 / 4)
+            block_size = self.t_len // 4
+            mask = np.zeros(self.t_len, dtype=bool)
+            start = self.summer_month_index * block_size
+            end = start + block_size
+            mask[start:end] = True
+
+            # For each time step in series (T,P,H,W), zero out time steps not in mask
+            # series shape: (T,P,H,W)
+            for t in range(self.t_len):
+                if not mask[t]:
+                    series[t, :, :, :] = 0
+
         T, P, H, W = series.shape
         return series.reshape(T * P, H, W)  # (C,H,W)
 
