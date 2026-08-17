@@ -58,27 +58,7 @@ else
 fi
 
 TILES=(
-"18MYS"
-"19LEL"
-"20LRP"
-"20MQB"
-"20MRB"
-"20NQG"
-"20NQJ"
-"21LTJ"
-"21MWV"
-"22MCT"
-"22MHB"
-"22MHT"
-"22NEG"
-"23KPQ"
-"23LNE"
-"23LRF"
-"23MKN"
-"23MKS"
-"23MLU"
-"24KUE"
-"24MVV"
+"42WXS"
 )
 
 for TILE in "${TILES[@]}"; do
@@ -88,17 +68,17 @@ for TILE in "${TILES[@]}"; do
 
     python -m src.infer \
         -c configs/inference.yaml \
-        --input-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io/input/static/2015/Amazon/${TILE}/S1 \
+        --input-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_siberia_summer/input/static/2019/Siberia/${TILE}/S1 \
         --polarization VH \
-        --checkpoint /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_cls_whts_50_tiles_dataset/amazonia/2019/30m/amazonia/best_model.pt \
-        --output-base-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io/output \
+        --checkpoint /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_jstars_dataset_only_summer_feats/siberia/best_model.pt \
+        --output-base-dir /home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/tiles_io_siberia_summer/output \
         --type static \
-        --year 2015 \
-        --area Amazon \
+        --year 2019 \
+        --area Siberia \
         --tile ${TILE} \
         --source S1 \
-        --patch-size 128 \
-        --stride 64 \
+        --patch-size 512 \
+        --stride 256 \
         --batch-size 4 \
     || {
         echo "Tile $TILE failed. Continuing..."

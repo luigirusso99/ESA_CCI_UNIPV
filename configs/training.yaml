@@ -31,6 +31,6 @@ early_stopping:
 
 checkpoint:
   enabled: true
-  base_dir: "/home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_cls_whts_jstars_and_50_tiles_merged"
+  base_dir: "/home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_checkpoints_jstars_dataset_only_summer_feats"
   save_best: true
   best_filename: "best_model.pt"

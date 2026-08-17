@@ -6,7 +6,7 @@
 # Dataset root and region
 # -------------------------------
 dataset:
-  base_path: "/home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_dataset_jstars_and_50_tiles_merged"
+  base_path: "/home/silvia/Desktop/GIGI/ESA_CCI_PROJECT/training_dataset_JSTARS"
   regions: ["amazonia"]
 
 # -------------------------------
